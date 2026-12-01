@@ -53,9 +53,9 @@ class _GlowPulseState extends State<GlowPulse>
     if (breathe) {
       if (!_controller.isAnimating) _controller.repeat(reverse: true);
     } else {
-      _controller
-        ..stop()
-        ..value = 1;
+      // Hold where it is while fading out, so the light never flashes.
+      _controller.stop();
+      if (widget.active) _controller.value = 1;
     }
   }
 

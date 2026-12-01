@@ -45,27 +45,50 @@ class _HoursBarChartState extends State<HoursBarChart> {
   /// True while a finger is down on the chart.
   bool _scrubbing = false;
 
+  /// The bar under a finger that has pressed but not yet tapped or dragged.
+  /// It lifts straight away, but is only selected once the gesture is known
+  /// not to be a page scroll.
+  int? _pressed;
+
   int _indexAt(double x, double width) {
     final count = widget.buckets.length;
     return (x / (width / count)).floor().clamp(0, count - 1).toInt();
   }
 
+  void _press(double x, double width) {
+    if (widget.buckets.isEmpty) return;
+    setState(() {
+      _scrubbing = true;
+      _pressed = _indexAt(x, width);
+    });
+  }
+
   void _touch(double x, double width) {
+    if (widget.buckets.isEmpty) return;
     final index = _indexAt(x, width);
-    if (!_scrubbing) setState(() => _scrubbing = true);
+    if (!_scrubbing || _pressed != null) {
+      setState(() {
+        _scrubbing = true;
+        _pressed = null;
+      });
+    }
     if (index == widget.selected) return;
     HapticFeedback.selectionClick();
     widget.onSelect(index);
   }
 
   void _release() {
-    if (_scrubbing) setState(() => _scrubbing = false);
+    if (!_scrubbing && _pressed == null) return;
+    setState(() {
+      _scrubbing = false;
+      _pressed = null;
+    });
   }
 
   /// 1 for the touched bar, falling towards 0 for bars further away.
   double _lift(int index) {
     if (!_scrubbing) return 0;
-    final distance = (index - widget.selected).abs();
+    final distance = (index - (_pressed ?? widget.selected)).abs();
     return math.exp(-distance * distance / HoursBarChart._waveWidth);
   }
 
@@ -73,6 +96,7 @@ class _HoursBarChartState extends State<HoursBarChart> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final buckets = widget.buckets;
+    final focus = _pressed ?? widget.selected;
     final maxHours =
         buckets.fold<double>(0, (max, b) => math.max(max, b.hours));
     final dense = buckets.length > HoursBarChart._denseCount;
@@ -86,8 +110,11 @@ class _HoursBarChartState extends State<HoursBarChart> {
           final width = constraints.maxWidth;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (details) => _touch(details.localPosition.dx, width),
-            onTapUp: (_) => _release(),
+            onTapDown: (details) => _press(details.localPosition.dx, width),
+            onTapUp: (details) {
+              _touch(details.localPosition.dx, width);
+              _release();
+            },
             onTapCancel: _release,
             onHorizontalDragStart: (details) =>
                 _touch(details.localPosition.dx, width),
@@ -125,10 +152,10 @@ class _HoursBarChartState extends State<HoursBarChart> {
                     ],
                   ),
                 ),
-                if (widget.selected >= 0 && widget.selected < buckets.length)
+                if (focus >= 0 && focus < buckets.length)
                   _Tip(
-                    text: '${fmtHours(buckets[widget.selected].hours)} h',
-                    center: (widget.selected + 0.5) * width / buckets.length,
+                    text: '${fmtHours(buckets[focus].hours)} h',
+                    center: (focus + 0.5) * width / buckets.length,
                     chartWidth: width,
                     visible: _scrubbing,
                     colors: colors,
