@@ -461,6 +461,7 @@ class _PeriodCard extends StatelessWidget {
 /// on the clock, a dim grey dot while off it.
 class _StatusLight extends StatelessWidget {
   static const double _size = 10;
+  static const double _halo = 30;
 
   final bool on;
 
@@ -474,7 +475,11 @@ class _StatusLight extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          GlowPulse(color: colors.clockedIn, size: _size, active: on),
+          Positioned(
+            left: (_size - _halo) / 2,
+            top: (_size - _halo) / 2,
+            child: GlowPulse(color: colors.clockedIn, size: _halo, active: on),
+          ),
           DecoratedBox(
             decoration: BoxDecoration(
               color: on ? colors.clockedIn : colors.tertiaryLabel,
@@ -492,7 +497,7 @@ class _StatusLight extends StatelessWidget {
 /// while a shift is running a soft light breathes at its leading edge.
 class _ProgressBar extends StatelessWidget {
   static const double _height = 10;
-  static const double _tipLight = 12;
+  static const double _tipLight = 30;
   static const Duration _slide = Duration(milliseconds: 700);
 
   // The bar fills once at launch, after the card has arrived.

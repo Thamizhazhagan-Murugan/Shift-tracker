@@ -2,16 +2,19 @@ import 'package:flutter/cupertino.dart';
 
 import '../theme/app_theme.dart';
 
-/// A soft halo of light that slowly breathes while [active] and fades away
-/// when not. Only its opacity animates, so it costs almost nothing to run.
+/// A soft halo of light that slowly breathes while [active]: it dims and
+/// shrinks, then brightens and swells again. It fades away when not active.
+/// Only opacity and scale animate, so it costs almost nothing to run.
 class GlowPulse extends StatefulWidget {
   static const Duration _breath = Duration(milliseconds: 1300);
-  static const double _dimmest = 0.4;
-  static const double _strength = 0.7;
+  static const double _dimmest = 0.3;
+  static const double _smallest = 0.72;
+  static const double _core = 0.9;
+  static const double _mid = 0.4;
 
   final Color color;
 
-  /// Diameter of the halo's core. The light spreads about this far again.
+  /// Diameter of the whole halo, from one faded edge to the other.
   final double size;
   final bool active;
 
@@ -32,6 +35,10 @@ class _GlowPulseState extends State<GlowPulse>
       AnimationController(vsync: this, duration: GlowPulse._breath, value: 1);
   late final Animation<double> _fade = Tween<double>(
     begin: GlowPulse._dimmest,
+    end: 1,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  late final Animation<double> _scale = Tween<double>(
+    begin: GlowPulse._smallest,
     end: 1,
   ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
 
@@ -78,19 +85,23 @@ class _GlowPulseState extends State<GlowPulse>
           curve: Curves.easeOut,
           child: FadeTransition(
             opacity: _fade,
-            child: SizedBox.square(
-              dimension: widget.size,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color:
-                          widget.color.withValues(alpha: GlowPulse._strength),
-                      blurRadius: widget.size,
-                      spreadRadius: widget.size * 0.15,
+            child: ScaleTransition(
+              scale: _scale,
+              child: SizedBox.square(
+                dimension: widget.size,
+                // A gradient gives the soft edge without a blur pass.
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        widget.color.withValues(alpha: GlowPulse._core),
+                        widget.color.withValues(alpha: GlowPulse._mid),
+                        widget.color.withValues(alpha: 0),
+                      ],
+                      stops: const [0, 0.45, 1],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
