@@ -113,13 +113,13 @@ class _TitleBar extends StatelessWidget {
             children: [
               CupertinoButton(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                minSize: minTouchTarget,
+                minimumSize: const Size.square(minTouchTarget),
                 onPressed: onCancel,
                 child: const Text('Cancel'),
               ),
               CupertinoButton(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                minSize: minTouchTarget,
+                minimumSize: const Size.square(minTouchTarget),
                 onPressed: onAction,
                 child: Text(
                   actionLabel,

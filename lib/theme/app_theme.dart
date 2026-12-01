@@ -5,7 +5,6 @@ const double pagePadding = 16;
 const double cardRadius = 20;
 const double minTouchTarget = 44;
 const double punchButtonHeight = 60;
-const double tabBarHeight = 50;
 const double hairlineWidth = 0.5;
 
 /// Keeps digits the same width so running numbers do not jitter.
@@ -17,11 +16,6 @@ class AppColors {
   static const Color punchIn = Color(0xFF1F7A37);
   static const Color punchOut = Color(0xFFD70015);
   static const Color onPunch = CupertinoColors.white;
-
-  /// The undo message uses one dark surface in both appearances.
-  static const Color toast = Color(0xFF2C2C2E);
-  static const Color onToast = CupertinoColors.white;
-  static const Color toastAction = Color(0xFF7CC4FF);
 
   final Color background;
   final Color card;
@@ -61,7 +55,7 @@ class AppColors {
       separator: resolve(CupertinoColors.separator),
       fill: resolve(CupertinoColors.tertiarySystemFill),
       accent: accent,
-      accentSoft: accent.withOpacity(0.4),
+      accentSoft: accent.withValues(alpha: 0.4),
       clockedIn: resolve(CupertinoColors.systemGreen),
       destructive: resolve(CupertinoColors.systemRed),
     );

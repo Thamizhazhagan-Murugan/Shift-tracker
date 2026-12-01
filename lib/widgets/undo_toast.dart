@@ -1,9 +1,13 @@
 import 'package:flutter/cupertino.dart';
 
 import '../theme/app_theme.dart';
+import 'glass.dart';
 
-/// A short message that floats above the tab bar, with an optional Undo.
+/// A short message on a glass pill that floats above the tab bar, with an
+/// optional Undo. Must sit below a [GlassHost].
 class UndoToast extends StatelessWidget {
+  static const double _minHeight = 52;
+
   final String message;
   final VoidCallback? onUndo;
 
@@ -11,47 +15,38 @@ class UndoToast extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Semantics(
       container: true,
       liveRegion: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.toast,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x40000000),
-              blurRadius: 20,
-              offset: Offset(0, 8),
-            ),
-          ],
-        ),
+      child: GlassSurface(
+        radius: _minHeight / 2,
         child: Padding(
-          padding: const EdgeInsets.only(left: 16, right: 4),
+          padding: const EdgeInsets.only(left: 20, right: 6),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
+            constraints: const BoxConstraints(minHeight: _minHeight),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     message,
-                    style: const TextStyle(
-                      color: AppColors.onToast,
+                    style: TextStyle(
+                      color: colors.label,
                       fontSize: 16,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                       fontFeatures: tabularFigures,
                     ),
                   ),
                 ),
                 if (onUndo != null)
                   CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    minSize: minTouchTarget,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    minimumSize: const Size.square(minTouchTarget),
                     onPressed: onUndo,
-                    child: const Text(
+                    child: Text(
                       'Undo',
                       style: TextStyle(
-                        color: AppColors.toastAction,
+                        color: colors.accent,
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),

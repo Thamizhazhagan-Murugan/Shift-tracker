@@ -42,10 +42,24 @@ Three tabs along the bottom:
 ## Design
 
 The interface follows Apple's design conventions, built with Flutter's
-Cupertino widgets: large collapsing titles, inset grouped lists, a translucent
-tab bar that content blurs beneath, bottom sheets with wheel pickers, and
-system colors that follow the phone's light or dark setting. Buttons respond
-on press, and motion is reduced when the system asks for it.
+Cupertino widgets: large collapsing titles, inset grouped lists, bottom sheets
+with wheel pickers, and system colors that follow the phone's light or dark
+setting. Buttons respond on press, and motion is reduced when the system asks
+for it.
+
+**Liquid Glass.** The floating tab bar, the settings button and the undo
+message are Liquid Glass, drawn by the
+[`liquid_glass_renderer`](https://pub.dev/packages/liquid_glass_renderer)
+package: they bend and blur the content scrolling beneath them, glow under a
+finger and stretch when pressed. Glass is used only on these floating controls,
+never on content, and all three share one layer so the screen is sampled once
+per frame.
+
+- The package is a prerelease and needs **Flutter 3.47** with the **Impeller**
+  renderer and the **Flutter GPU** API, both switched on in
+  `AndroidManifest.xml`. On a phone that cannot run them, the controls fall
+  back to plain frosted glass without the light-bending edge.
+- With Increase Contrast on, the glass becomes solid bordered surfaces.
 
 ## Project structure
 
@@ -83,6 +97,8 @@ lib/
     pressable.dart           Press feedback
     sheet_scaffold.dart      Shared bottom-sheet chrome
     undo_toast.dart          Undo message
+    glass.dart               Liquid Glass layer, surface and icon button
+    glass_tab_bar.dart       Floating glass tab bar
 test/
   time_utils_test.dart       Hours, pay-period and aggregation
   period_summary_test.dart   Target progress

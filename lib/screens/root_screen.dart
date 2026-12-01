@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:flutter/services.dart';
 
 import '../models/settings.dart';
@@ -10,6 +12,8 @@ import '../services/widget_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../utils/punch.dart';
+import '../widgets/glass.dart';
+import '../widgets/glass_tab_bar.dart';
 import '../widgets/undo_toast.dart';
 import 'calendar_tab.dart';
 import 'settings_sheet.dart';
@@ -44,10 +48,36 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
   static const Duration _toastEnter = Duration(milliseconds: 250);
   static const Duration _toastExit = Duration(milliseconds: 150);
   static const double _toastGap = 12;
+
+  /// Smallest gap between the tab bar and the bottom of the screen.
+  static const double _barMargin = 12;
+  static const double _barSideMargin = 24;
+  static const double _toolbarButtonInset = 12;
   static const int _trackTab = 0;
   static const int _calendarTab = 1;
+  static const int _trendsTab = 2;
+  static const List<GlassTabItem> _tabItems = [
+    GlassTabItem(
+      icon: CupertinoIcons.clock,
+      activeIcon: CupertinoIcons.clock_fill,
+      label: 'Track',
+    ),
+    GlassTabItem(
+      icon: CupertinoIcons.calendar,
+      activeIcon: CupertinoIcons.calendar,
+      label: 'Calendar',
+    ),
+    GlassTabItem(
+      icon: CupertinoIcons.chart_bar,
+      activeIcon: CupertinoIcons.chart_bar_fill,
+      label: 'Trends',
+    ),
+  ];
 
-  final CupertinoTabController _tabs = CupertinoTabController();
+  int _tab = _trackTab;
+
+  /// Tabs are built the first time they are opened, then kept alive.
+  final Set<int> _openedTabs = {_trackTab};
   late List<Shift> _shifts;
   late Settings _settings;
   int _periodOffset = 0;
@@ -60,8 +90,6 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
     super.initState();
     _shifts = widget.repository.loadShifts();
     _settings = widget.repository.loadSettings();
-    // The toast sits higher on the Track tab, above the punch button.
-    _tabs.addListener(_onTabChanged);
     // Refresh when the app is reopened: the widget may have punched meanwhile.
     WidgetsBinding.instance.addObserver(this);
   }
@@ -70,11 +98,17 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _toastTimer?.cancel();
-    _tabs.dispose();
     super.dispose();
   }
 
-  void _onTabChanged() => setState(() {});
+  void _selectTab(int index) {
+    if (index == _tab) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _tab = index;
+      _openedTabs.add(index);
+    });
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -198,7 +232,6 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
           onNextPeriod: _periodOffset < 0
               ? () => setState(() => _periodOffset++)
               : null,
-          onOpenSettings: _openSettings,
         );
       case _calendarTab:
         return CalendarTab(
@@ -215,71 +248,120 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Fades and slides the toast in. The glass itself is dissolved with
+  /// [LiquidGlassVisibility], because an opacity widget only fades what is
+  /// drawn on the glass, not the glass.
+  Widget _toastTransition(Widget child, Animation<double> animation) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, inner) => LiquidGlassVisibility(
+        visibility: animation.value.clamp(0.0, 1.0).toDouble(),
+        child: inner!,
+      ),
+      child: FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.3),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final toast = _toast;
+    final barBottom = math.max(media.padding.bottom, _barMargin);
+    // Tabs treat the floating bar as part of the bottom inset, so their own
+    // content and the punch button stay clear of it.
+    final reserved = barBottom + GlassTabBar.height;
     final double aboveButton =
-        _tabs.index == _trackTab ? punchButtonHeight + _toastGap : 0;
-    final toastBottom =
-        media.padding.bottom + tabBarHeight + _toastGap + aboveButton;
+        _tab == _trackTab ? punchButtonHeight + _toastGap : 0;
+    final toastBottom = reserved + _toastGap + aboveButton;
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        CupertinoTabScaffold(
-          controller: _tabs,
-          tabBar: CupertinoTabBar(
-            // With Increase Contrast on, the bar is solid instead of glass.
-            backgroundColor: media.highContrast
-                ? CupertinoColors.systemBackground.resolveFrom(context)
-                : null,
-            items: const [
-              BottomNavigationBarItem(
-                icon: Icon(CupertinoIcons.clock),
-                activeIcon: Icon(CupertinoIcons.clock_fill),
-                label: 'Track',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(CupertinoIcons.calendar),
-                label: 'Calendar',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(CupertinoIcons.chart_bar),
-                activeIcon: Icon(CupertinoIcons.chart_bar_fill),
-                label: 'Trends',
-              ),
+        MediaQuery(
+          data: media.copyWith(
+            padding: media.padding.copyWith(bottom: reserved),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final index in const [_trackTab, _calendarTab, _trendsTab])
+                if (_openedTabs.contains(index))
+                  Offstage(
+                    key: ValueKey(index),
+                    offstage: index != _tab,
+                    child: TickerMode(
+                      enabled: index == _tab,
+                      child: Builder(
+                        builder: (context) => _buildTab(context, index),
+                      ),
+                    ),
+                  ),
             ],
           ),
-          tabBuilder: _buildTab,
         ),
-        Positioned(
-          left: pagePadding,
-          right: pagePadding,
-          bottom: toastBottom,
-          child: AnimatedSwitcher(
-            duration: media.disableAnimations ? Duration.zero : _toastEnter,
-            reverseDuration:
-                media.disableAnimations ? Duration.zero : _toastExit,
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeOut,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.3),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-            child: toast == null
-                ? const SizedBox.shrink()
-                : UndoToast(
-                    key: ValueKey(toast.id),
-                    message: toast.message,
-                    onUndo: toast.onUndo == null ? null : _undo,
+        // Every glass control lives in this one layer, above the content it
+        // refracts: the tab bar, the settings button and the undo message.
+        GlassHost(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (_tab == _trackTab)
+                Positioned(
+                  top: media.padding.top,
+                  right: _toolbarButtonInset,
+                  child: GlassIconButton(
+                    icon: CupertinoIcons.gear,
+                    label: 'Settings',
+                    onPressed: _openSettings,
                   ),
+                ),
+              Positioned(
+                left: pagePadding,
+                right: pagePadding,
+                bottom: toastBottom,
+                child: AnimatedSwitcher(
+                  duration:
+                      media.disableAnimations ? Duration.zero : _toastEnter,
+                  reverseDuration:
+                      media.disableAnimations ? Duration.zero : _toastExit,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeOut,
+                  transitionBuilder: _toastTransition,
+                  child: toast == null
+                      ? const SizedBox.shrink()
+                      : UndoToast(
+                          key: ValueKey(toast.id),
+                          message: toast.message,
+                          onUndo: toast.onUndo == null ? null : _undo,
+                        ),
+                ),
+              ),
+              Positioned(
+                left: _barSideMargin,
+                right: _barSideMargin,
+                bottom: barBottom,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(maxWidth: GlassTabBar.maxWidth),
+                    child: GlassTabBar(
+                      items: _tabItems,
+                      currentIndex: _tab,
+                      onTap: _selectTab,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],

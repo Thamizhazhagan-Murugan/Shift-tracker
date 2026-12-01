@@ -120,7 +120,7 @@ class _DayCell extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: height - 4),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: worked ? colors.accent.withOpacity(shade) : null,
+                color: worked ? colors.accent.withValues(alpha: shade) : null,
                 border: border,
                 borderRadius: BorderRadius.circular(12),
               ),

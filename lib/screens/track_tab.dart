@@ -25,7 +25,6 @@ class TrackTab extends StatefulWidget {
   final VoidCallback onAddShift;
   final VoidCallback onPrevPeriod;
   final VoidCallback? onNextPeriod;
-  final VoidCallback onOpenSettings;
 
   const TrackTab({
     super.key,
@@ -37,7 +36,6 @@ class TrackTab extends StatefulWidget {
     required this.onAddShift,
     required this.onPrevPeriod,
     required this.onNextPeriod,
-    required this.onOpenSettings,
   });
 
   @override
@@ -47,7 +45,6 @@ class TrackTab extends StatefulWidget {
 class _TrackTabState extends State<TrackTab> {
   static const Duration _tick = Duration(seconds: 1);
   static const double _buttonGap = 12;
-  static const double _fadeHeight = 56;
 
   Timer? _ticker;
 
@@ -89,14 +86,8 @@ class _TrackTabState extends State<TrackTab> {
         children: [
           CustomScrollView(
             slivers: [
-              AppNavBar(
-                title: 'Shift Tracker',
-                trailing: IconAction(
-                  icon: CupertinoIcons.gear,
-                  label: 'Settings',
-                  onPressed: widget.onOpenSettings,
-                ),
-              ),
+              // The settings button floats above this bar on the glass layer.
+              const AppNavBar(title: 'Shift Tracker'),
               SliverToBoxAdapter(
                 child: _StatusHeader(
                   active: active,
@@ -118,7 +109,7 @@ class _TrackTabState extends State<TrackTab> {
                   title: 'Shifts',
                   trailing: CupertinoButton(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    minSize: minTouchTarget,
+                    minimumSize: const Size.square(minTouchTarget),
                     onPressed: widget.onAddShift,
                     child: const Text('Add shift'),
                   ),
@@ -137,31 +128,6 @@ class _TrackTabState extends State<TrackTab> {
               ),
               SliverToBoxAdapter(child: SizedBox(height: buttonArea + 16)),
             ],
-          ),
-          // Fades content out where it meets the punch button.
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: IgnorePointer(
-              child: SizedBox(
-                height: buttonArea + _fadeHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0, 0.45, 1],
-                      colors: [
-                        colors.background.withOpacity(0),
-                        colors.background.withOpacity(0.9),
-                        colors.background,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
           ),
           Positioned(
             left: pagePadding,

@@ -23,7 +23,7 @@ class AppNavBar extends StatelessWidget {
       border: null,
       backgroundColor: opaque
           ? colors.background
-          : colors.background.withOpacity(_backgroundOpacity),
+          : colors.background.withValues(alpha: _backgroundOpacity),
     );
   }
 }
@@ -45,7 +45,7 @@ class IconAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return CupertinoButton(
       padding: EdgeInsets.zero,
-      minSize: minTouchTarget,
+      minimumSize: const Size.square(minTouchTarget),
       onPressed: onPressed,
       child: Icon(icon, size: 24, semanticLabel: label),
     );
