@@ -12,6 +12,7 @@ class UndoToast extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       liveRegion: true,
       child: DecoratedBox(
         decoration: BoxDecoration(

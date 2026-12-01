@@ -115,8 +115,9 @@ class _DayCell extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(2),
-          child: SizedBox(
-            height: height - 4,
+          child: ConstrainedBox(
+            // A minimum, not a fixed height, so large text sizes still fit.
+            constraints: const BoxConstraints(minHeight: height - 4),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: worked ? colors.accent.withOpacity(shade) : null,
@@ -135,15 +136,14 @@ class _DayCell extends StatelessWidget {
                       fontFeatures: tabularFigures,
                     ),
                   ),
-                  SizedBox(
-                    height: 15,
-                    child: Text(
-                      worked ? fmtHoursShort(hours) : '',
-                      style: TextStyle(
-                        color: colors.label,
-                        fontSize: 12,
-                        fontFeatures: tabularFigures,
-                      ),
+                  Text(
+                    // A blank line keeps the date at the same height on
+                    // days with no hours.
+                    worked ? fmtHoursShort(hours) : '\u00A0',
+                    style: TextStyle(
+                      color: colors.label,
+                      fontSize: 12,
+                      fontFeatures: tabularFigures,
                     ),
                   ),
                 ],

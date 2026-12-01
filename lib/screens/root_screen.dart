@@ -38,6 +38,9 @@ class RootScreen extends StatefulWidget {
 
 class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
   static const Duration _toastDuration = Duration(seconds: 5);
+
+  /// Screen-reader users need longer to reach the Undo button.
+  static const Duration _toastDurationAssisted = Duration(seconds: 12);
   static const Duration _toastEnter = Duration(milliseconds: 250);
   static const Duration _toastExit = Duration(milliseconds: 150);
   static const double _toastGap = 12;
@@ -95,7 +98,10 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
   void _showToast(String message, [VoidCallback? onUndo]) {
     _toastTimer?.cancel();
     setState(() => _toast = _Toast(++_toastCount, message, onUndo));
-    _toastTimer = Timer(_toastDuration, () {
+    final duration = MediaQuery.accessibleNavigationOf(context)
+        ? _toastDurationAssisted
+        : _toastDuration;
+    _toastTimer = Timer(duration, () {
       if (mounted) setState(() => _toast = null);
     });
   }

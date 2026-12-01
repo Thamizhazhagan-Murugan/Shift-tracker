@@ -93,10 +93,10 @@ void main() {
       final early = Shift(id: 'a', start: DateTime(2026, 11, 20, 7));
       final first = Shift(id: 'b', start: DateTime(2026, 11, 22, 7));
       final last = Shift(id: 'c', start: DateTime(2026, 12, 5, 7));
-      final late = Shift(id: 'd', start: DateTime(2026, 12, 6, 7));
+      final afterRange = Shift(id: 'd', start: DateTime(2026, 12, 6, 7));
 
       final inRange = shiftsStartingIn(
-        [early, first, last, late],
+        [early, first, last, afterRange],
         DateTime(2026, 11, 22),
         DateTime(2026, 12, 6),
       );

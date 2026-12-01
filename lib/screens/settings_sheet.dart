@@ -25,6 +25,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
   late int _target;
   bool _pickingDate = false;
 
+  /// False until the user picks a date, so Done never rewrites the saved one.
+  bool _dateChanged = false;
+
   @override
   void initState() {
     super.initState();
@@ -49,7 +52,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
     Navigator.pop(
       context,
       Settings(
-        periodStart: _periodStart,
+        periodStart:
+            _dateChanged ? _periodStart : widget.settings.periodStart,
         roundingMinutes: _rounding,
         targetHours: _target,
       ),
@@ -105,8 +109,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     mode: CupertinoDatePickerMode.date,
                     initialDateTime: _periodStart,
                     maximumDate: _today(),
-                    onDateTimeChanged: (d) => setState(() =>
-                        _periodStart = DateTime(d.year, d.month, d.day)),
+                    onDateTimeChanged: (d) => setState(() {
+                      _periodStart = DateTime(d.year, d.month, d.day);
+                      _dateChanged = true;
+                    }),
                   ),
                 ),
             ],
@@ -172,7 +178,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
               const SizedBox(height: 12),
               CupertinoSlidingSegmentedControl<int>(
                 groupValue: _rounding,
-                onValueChanged: (value) {
+                onValueChanged: (int? value) {
                   if (value != null) setState(() => _rounding = value);
                 },
                 children: const {

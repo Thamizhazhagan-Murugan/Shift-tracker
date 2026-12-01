@@ -141,4 +141,23 @@ void main() {
     expect(repo.loadShifts(), hasLength(1));
     expect(repo.loadShifts().single.inProgress, isFalse);
   });
+
+  testWidgets('opening the punch-out picker does not end a running shift',
+      (tester) async {
+    final repo = await _pumpApp(tester);
+    await tester.tap(find.text('Punch in'));
+    await _settle(tester);
+
+    await tester.tap(find.text('Today'));
+    await _settle(tester);
+    expect(find.text('Edit shift'), findsOneWidget);
+    await tester.tap(find.text('Punched out'));
+    await _settle(tester);
+    await tester.tap(find.text('Punched out'));
+    await _settle(tester);
+    await tester.tap(find.text('Save'));
+    await _settle(tester);
+
+    expect(repo.loadShifts().single.inProgress, isTrue);
+  });
 }

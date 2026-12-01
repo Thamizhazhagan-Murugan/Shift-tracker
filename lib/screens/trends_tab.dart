@@ -20,7 +20,7 @@ class TrendsTab extends StatefulWidget {
 }
 
 class _TrendsTabState extends State<TrendsTab> {
-  TrendMode _mode = TrendMode.week;
+  TrendMode _mode = TrendMode.day;
 
   /// The tapped bar, or null to follow the newest bar.
   int? _selected;

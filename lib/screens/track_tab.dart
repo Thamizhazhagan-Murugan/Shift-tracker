@@ -197,14 +197,20 @@ class _StatusHeader extends StatelessWidget {
     final String status;
     final String big;
     final String caption;
+    // Spoken form of the running clock for screen readers.
+    final String? spoken;
     if (shift != null) {
+      final elapsed = now.difference(shift.start);
       status = 'On the clock since ${fmtClock(shift.start)}';
-      big = fmtTimer(now.difference(shift.start));
+      big = fmtTimer(elapsed);
+      spoken = '${elapsed.inHours} hours ${elapsed.inMinutes % 60} minutes '
+          'on the clock';
       caption = '${fmtHours(todayHours)} hours today';
     } else {
       status = 'Off the clock';
       big = fmtHours(todayHours);
       caption = 'hours worked today';
+      spoken = null;
     }
 
     return Padding(
@@ -241,19 +247,23 @@ class _StatusHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              big,
-              maxLines: 1,
-              style: TextStyle(
-                color: clockedIn ? colors.label : colors.secondaryLabel,
-                fontSize: 80,
-                height: 1.05,
-                fontWeight: FontWeight.w300,
-                letterSpacing: -1.5,
-                fontFeatures: tabularFigures,
+          Semantics(
+            label: spoken,
+            excludeSemantics: spoken != null,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                big,
+                maxLines: 1,
+                style: TextStyle(
+                  color: clockedIn ? colors.label : colors.secondaryLabel,
+                  fontSize: 80,
+                  height: 1.05,
+                  fontWeight: FontWeight.w300,
+                  letterSpacing: -1.5,
+                  fontFeatures: tabularFigures,
+                ),
               ),
             ),
           ),

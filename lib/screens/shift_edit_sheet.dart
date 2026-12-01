@@ -46,6 +46,10 @@ class _ShiftEditSheetState extends State<ShiftEditSheet> {
 
   late DateTime _start;
   DateTime? _end;
+
+  /// Where the punch-out picker opens for a shift that is still running.
+  /// The shift only ends once the user actually picks a time.
+  late final DateTime _draftEnd;
   late final TextEditingController _note;
   _Field _open = _Field.none;
   String? _error;
@@ -53,6 +57,8 @@ class _ShiftEditSheetState extends State<ShiftEditSheet> {
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _draftEnd = DateTime(now.year, now.month, now.day, now.hour, now.minute);
     final shift = widget.shift;
     if (shift != null) {
       _start = shift.start;
@@ -60,7 +66,6 @@ class _ShiftEditSheetState extends State<ShiftEditSheet> {
       _note = TextEditingController(text: shift.note);
       return;
     }
-    final now = DateTime.now();
     final day = widget.initialDay;
     _start = day == null
         ? DateTime(now.year, now.month, now.day, now.hour)
@@ -79,10 +84,6 @@ class _ShiftEditSheetState extends State<ShiftEditSheet> {
   void _toggle(_Field field) {
     setState(() {
       _error = null;
-      if (field == _Field.end && _end == null) {
-        final now = DateTime.now();
-        _end = DateTime(now.year, now.month, now.day, now.hour, now.minute);
-      }
       _open = _open == field ? _Field.none : field;
     });
   }
@@ -153,8 +154,8 @@ class _ShiftEditSheetState extends State<ShiftEditSheet> {
                 selected: _open == _Field.end,
                 onTap: () => _toggle(_Field.end),
               ),
-              if (_open == _Field.end && end != null)
-                _picker(end, (d) => setState(() => _end = d)),
+              if (_open == _Field.end)
+                _picker(end ?? _draftEnd, (d) => setState(() => _end = d)),
             ],
           ),
         ),
