@@ -24,6 +24,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
   late int _rounding;
   late int _target;
   late TabMotion _tabMotion;
+  late TabSpeed _tabSpeed;
   bool _pickingDate = false;
 
   /// False until the user picks a date, so Done never rewrites the saved one.
@@ -39,6 +40,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
     _rounding = widget.settings.roundingMinutes;
     _target = widget.settings.targetHours;
     _tabMotion = widget.settings.tabMotion;
+    _tabSpeed = widget.settings.tabSpeed;
   }
 
   DateTime _today() {
@@ -59,6 +61,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
         roundingMinutes: _rounding,
         targetHours: _target,
         tabMotion: _tabMotion,
+        tabSpeed: _tabSpeed,
       ),
     );
   }
@@ -211,6 +214,19 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     motion: _RoundingLabel(motion.label),
                 },
               ),
+              const SizedBox(height: 20),
+              Text('Transition speed', style: labelStyle),
+              const SizedBox(height: 12),
+              CupertinoSlidingSegmentedControl<TabSpeed>(
+                groupValue: _tabSpeed,
+                onValueChanged: (TabSpeed? value) {
+                  if (value != null) setState(() => _tabSpeed = value);
+                },
+                children: {
+                  for (final speed in TabSpeed.values)
+                    speed: _RoundingLabel(speed.label),
+                },
+              ),
             ],
           ),
         ),
@@ -218,7 +234,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
           padding: const EdgeInsets.fromLTRB(32, 8, 32, 0),
           child: Text(
             'How the screen moves when you switch between Track, Calendar '
-            'and Trends.',
+            'and Trends, and how fast. 2x is twice as fast as 1x.',
             style: hintStyle,
           ),
         ),

@@ -107,4 +107,34 @@ void main() {
       expect(TabMotion.fromName('fade'), TabMotion.fade);
     });
   });
+
+  group('TabSpeed', () {
+    test('is saved and restored with the settings', () {
+      final settings = Settings(
+        periodStart: DateTime(2026, 11, 22),
+        tabSpeed: TabSpeed.triple,
+      );
+
+      final restored = Settings.fromJson(settings.toJson());
+
+      expect(restored.tabSpeed, TabSpeed.triple);
+    });
+
+    test('defaults to 1x for settings saved before it existed', () {
+      final restored = Settings.fromJson({
+        'periodStart': DateTime(2026, 11, 22).toIso8601String(),
+      });
+
+      expect(restored.tabSpeed, TabSpeed.normal);
+      expect(TabSpeed.fromName('warp'), TabSpeed.normal);
+    });
+
+    test('2x halves a duration and 0.5x doubles it', () {
+      const base = Duration(milliseconds: 380);
+
+      expect(TabSpeed.normal.apply(base), base);
+      expect(TabSpeed.twice.apply(base), const Duration(milliseconds: 190));
+      expect(TabSpeed.half.apply(base), const Duration(milliseconds: 760));
+    });
+  });
 }

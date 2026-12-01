@@ -22,8 +22,36 @@ enum TabMotion {
   }
 }
 
+/// How fast the tab animation plays. 2x takes half the time of 1x.
+enum TabSpeed {
+  half('0.5x', 0.5),
+  normal('1x', 1),
+  twice('2x', 2),
+  triple('3x', 3);
+
+  const TabSpeed(this.label, this.factor);
+
+  final String label;
+
+  /// How many times faster than normal the animation plays.
+  final double factor;
+
+  /// [duration] shortened or lengthened to play at this speed.
+  Duration apply(Duration duration) =>
+      Duration(microseconds: (duration.inMicroseconds / factor).round());
+
+  /// The speed saved under [name], or [normal] for anything unknown.
+  static TabSpeed fromName(String? name) {
+    for (final speed in values) {
+      if (speed.name == name) return speed;
+    }
+    return normal;
+  }
+}
+
 /// User preferences: the biweekly pay-period anchor, time rounding, the
-/// hours the user aims to work in each pay period, and the tab animation.
+/// hours the user aims to work in each pay period, and the tab animation
+/// with its speed.
 class Settings {
   static const int defaultTargetHours = 80;
   static const int minTargetHours = 8;
@@ -42,11 +70,15 @@ class Settings {
   /// Animation used when switching tabs.
   final TabMotion tabMotion;
 
+  /// How fast that animation plays.
+  final TabSpeed tabSpeed;
+
   const Settings({
     required this.periodStart,
     this.roundingMinutes = 1,
     this.targetHours = defaultTargetHours,
     this.tabMotion = TabMotion.slide,
+    this.tabSpeed = TabSpeed.normal,
   });
 
   Settings copyWith({
@@ -54,12 +86,14 @@ class Settings {
     int? roundingMinutes,
     int? targetHours,
     TabMotion? tabMotion,
+    TabSpeed? tabSpeed,
   }) =>
       Settings(
         periodStart: periodStart ?? this.periodStart,
         roundingMinutes: roundingMinutes ?? this.roundingMinutes,
         targetHours: targetHours ?? this.targetHours,
         tabMotion: tabMotion ?? this.tabMotion,
+        tabSpeed: tabSpeed ?? this.tabSpeed,
       );
 
   Map<String, dynamic> toJson() => {
@@ -67,6 +101,7 @@ class Settings {
         'roundingMinutes': roundingMinutes,
         'targetHours': targetHours,
         'tabMotion': tabMotion.name,
+        'tabSpeed': tabSpeed.name,
       };
 
   /// Settings saved before the target existed fall back to the default.
@@ -76,6 +111,7 @@ class Settings {
         targetHours: clampTarget(
             (json['targetHours'] as int?) ?? defaultTargetHours),
         tabMotion: TabMotion.fromName(json['tabMotion'] as String?),
+        tabSpeed: TabSpeed.fromName(json['tabSpeed'] as String?),
       );
 
   /// Default anchor: the most recent Sunday, so periods start on a Sunday.

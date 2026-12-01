@@ -293,4 +293,27 @@ void main() {
 
     expect(repo.loadSettings().tabMotion, TabMotion.zoom);
   });
+
+  testWidgets('the transition speed can be changed in settings and applies',
+      (tester) async {
+    final repo = await _pumpApp(tester);
+    expect(repo.loadSettings().tabSpeed, TabSpeed.normal);
+
+    await tester.tap(find.byIcon(CupertinoIcons.gear));
+    await _settle(tester);
+    await tester.ensureVisible(find.text('3x'));
+    await tester.pump();
+    await tester.tap(find.text('3x'));
+    await _settle(tester);
+    await tester.tap(find.text('Done'));
+    await _settle(tester);
+
+    expect(repo.loadSettings().tabSpeed, TabSpeed.triple);
+
+    // At 3x the 380 ms slide is over within 200 ms.
+    await tester.tap(find.text('Trends').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Punch in'), findsNothing);
+  });
 }

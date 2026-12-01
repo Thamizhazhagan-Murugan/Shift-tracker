@@ -33,6 +33,7 @@ class TabTransition extends StatefulWidget {
   /// Tabs that have been opened at least once. Others are not built yet.
   final Set<int> opened;
   final TabMotion style;
+  final TabSpeed speed;
   final Widget Function(BuildContext context, int index) builder;
 
   const TabTransition({
@@ -40,6 +41,7 @@ class TabTransition extends StatefulWidget {
     required this.index,
     required this.opened,
     required this.style,
+    required this.speed,
     required this.builder,
   });
 
@@ -65,11 +67,11 @@ class _TabTransitionState extends State<TabTransition>
     }
   }
 
-  Duration get _duration => switch (widget.style) {
+  Duration get _duration => widget.speed.apply(switch (widget.style) {
         TabMotion.slide => AppMotion.slide,
         TabMotion.zoom => AppMotion.move,
         TabMotion.fade => AppMotion.standard,
-      };
+      });
 
   @override
   void didUpdateWidget(TabTransition oldWidget) {

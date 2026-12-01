@@ -47,11 +47,15 @@ class GlassTabBar extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
+  /// How many times faster than normal the pill settles. 1 is normal.
+  final double speed;
+
   const GlassTabBar({
     super.key,
     required this.items,
     required this.currentIndex,
     required this.onTap,
+    this.speed = 1,
   });
 
   @override
@@ -101,7 +105,8 @@ class _GlassTabBarState extends State<GlassTabBar>
       _pill.value = index.toDouble();
       return;
     }
-    final stiffness = math.pow(2 * math.pi / GlassTabBar._response, 2);
+    final response = GlassTabBar._response / widget.speed;
+    final stiffness = math.pow(2 * math.pi / response, 2);
     final spring = SpringDescription.withDampingRatio(
       mass: 1,
       stiffness: stiffness.toDouble(),
