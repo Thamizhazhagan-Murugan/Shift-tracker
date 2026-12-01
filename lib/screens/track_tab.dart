@@ -12,6 +12,7 @@ import '../utils/time_utils.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/directional_switcher.dart';
 import '../widgets/entrance.dart';
+import '../widgets/glow_pulse.dart';
 import '../widgets/group_card.dart';
 import '../widgets/pressable.dart';
 import '../widgets/shift_list.dart';
@@ -128,6 +129,7 @@ class _TrackTabState extends State<TrackTab> {
                   period: period,
                   summary: summary,
                   isCurrent: widget.periodOffset == 0,
+                  clockRunning: active != null && widget.periodOffset == 0,
                   position: widget.periodOffset,
                   onPrev: widget.onPrevPeriod,
                   onNext: widget.onNextPeriod,
@@ -266,19 +268,8 @@ class _StatusHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (clockedIn) ...[
-                SizedBox(
-                  width: 10,
-                  height: 10,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.clockedIn,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
+              _StatusLight(on: clockedIn),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   status,
@@ -332,6 +323,9 @@ class _PeriodCard extends StatelessWidget {
   final PeriodSummary summary;
   final bool isCurrent;
 
+  /// True when a shift is running in the period shown.
+  final bool clockRunning;
+
   /// Which period this is, counted from the current one (0, -1, -2...).
   final int position;
   final VoidCallback onPrev;
@@ -342,6 +336,7 @@ class _PeriodCard extends StatelessWidget {
     required this.period,
     required this.summary,
     required this.isCurrent,
+    required this.clockRunning,
     required this.position,
     required this.onPrev,
     required this.onNext,
@@ -428,7 +423,11 @@ class _PeriodCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                _ProgressBar(summary: summary, launch: launch),
+                _ProgressBar(
+                  summary: summary,
+                  launch: launch,
+                  live: clockRunning,
+                ),
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -458,9 +457,43 @@ class _PeriodCard extends StatelessWidget {
   }
 }
 
+/// A small light beside the status line: green with a breathing glow while
+/// on the clock, a dim grey dot while off it.
+class _StatusLight extends StatelessWidget {
+  static const double _size = 10;
+
+  final bool on;
+
+  const _StatusLight({required this.on});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return SizedBox.square(
+      dimension: _size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          GlowPulse(color: colors.clockedIn, size: _size, active: on),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: on ? colors.clockedIn : colors.tertiaryLabel,
+              shape: BoxShape.circle,
+            ),
+            child: const SizedBox.square(dimension: _size),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hours worked against the target. The fill slides to each new value, and
+/// while a shift is running a soft light breathes at its leading edge.
 class _ProgressBar extends StatelessWidget {
   static const double _height = 10;
-  static const int _steps = 1000;
+  static const double _tipLight = 12;
+  static const Duration _slide = Duration(milliseconds: 700);
 
   // The bar fills once at launch, after the card has arrived.
   static const Duration _fillStart = Duration(milliseconds: 260);
@@ -469,50 +502,88 @@ class _ProgressBar extends StatelessWidget {
   final PeriodSummary summary;
   final Animation<double> launch;
 
-  const _ProgressBar({required this.summary, required this.launch});
+  /// True while a shift is running in this period.
+  final bool live;
+
+  const _ProgressBar({
+    required this.summary,
+    required this.launch,
+    required this.live,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final week1 = (summary.week1Fraction * _steps).round();
-    final week2 = (summary.week2Fraction * _steps).round();
-    final rest = _steps - week1 - week2;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final week1 = summary.week1Fraction.clamp(0.0, 1.0).toDouble();
+    final total = (summary.week1Fraction + summary.week2Fraction)
+        .clamp(0.0, 1.0)
+        .toDouble();
     return Semantics(
       label: '${fmtHours(summary.total)} of ${summary.targetHours} target '
           'hours',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(_height / 2),
-        child: SizedBox(
-          height: _height,
-          child: ColoredBox(
-            color: colors.fill,
-            child: AnimatedBuilder(
-              animation: launch,
-              builder: (context, fill) => Transform.scale(
-                scaleX: Entrance.progress(launch, _fillStart, _fillLength),
-                alignment: Alignment.centerLeft,
-                child: fill,
+      child: SizedBox(
+        height: _height,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            // Eases to each new value; only transforms change on the way.
+            return TweenAnimationBuilder<Offset>(
+              tween: Tween<Offset>(end: Offset(week1, total)),
+              duration: reduceMotion ? Duration.zero : _slide,
+              curve: AppMotion.easeOut,
+              builder: (context, eased, _) => AnimatedBuilder(
+                animation: launch,
+                builder: (context, _) {
+                  final grown =
+                      Entrance.progress(launch, _fillStart, _fillLength);
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(_height / 2),
+                          child: ColoredBox(
+                            color: colors.fill,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _fill(colors.accentSoft, eased.dy * grown),
+                                _fill(colors.accent, eased.dx * grown),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: -_tipLight / 2,
+                        top: (_height - _tipLight) / 2,
+                        child: Transform.translate(
+                          offset: Offset(eased.dy * grown * width, 0),
+                          child: GlowPulse(
+                            color: colors.accent,
+                            size: _tipLight,
+                            active: live,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
-              child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (week1 > 0)
-                  Expanded(
-                    flex: week1,
-                    child: ColoredBox(color: colors.accent),
-                  ),
-                if (week2 > 0)
-                  Expanded(
-                    flex: week2,
-                    child: ColoredBox(color: colors.accentSoft),
-                  ),
-                if (rest > 0) Spacer(flex: rest),
-              ],
-              ),
-            ),
-          ),
+            );
+          },
         ),
       ),
+    );
+  }
+
+  /// A full-width fill squeezed from the left to [fraction] of the bar.
+  Widget _fill(Color color, double fraction) {
+    return Transform.scale(
+      scaleX: fraction,
+      alignment: Alignment.centerLeft,
+      child: ColoredBox(color: color),
     );
   }
 }
@@ -573,6 +644,8 @@ class _WeekStat extends StatelessWidget {
 }
 
 class _PunchButton extends StatelessWidget {
+  static const double _haloStrength = 0.45;
+
   final bool clockedIn;
   final VoidCallback onPressed;
 
@@ -582,6 +655,7 @@ class _PunchButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final duration =
         MediaQuery.disableAnimationsOf(context) ? Duration.zero : AppMotion.standard;
+    final fill = clockedIn ? AppColors.punchOut : AppColors.punchIn;
     return Pressable(
       onPressed: onPressed,
       child: AnimatedContainer(
@@ -590,13 +664,15 @@ class _PunchButton extends StatelessWidget {
         height: punchButtonHeight,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: clockedIn ? AppColors.punchOut : AppColors.punchIn,
+          color: fill,
           borderRadius: BorderRadius.circular(punchButtonHeight / 2),
-          boxShadow: const [
+          // A halo in the button's own colour, so it glows instead of
+          // casting a grey shadow.
+          boxShadow: [
             BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 16,
-              offset: Offset(0, 6),
+              color: fill.withValues(alpha: _haloStrength),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
             ),
           ],
         ),

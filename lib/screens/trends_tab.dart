@@ -109,7 +109,7 @@ class _TrendsTabState extends State<TrendsTab> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Tap a bar to see its hours.',
+                    'Tap a bar, or press and drag across the bars.',
                     style: TextStyle(
                       color: colors.secondaryLabel,
                       fontSize: 13,

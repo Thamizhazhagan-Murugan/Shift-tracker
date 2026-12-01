@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/physics.dart';
 
 import '../theme/app_theme.dart';
 import 'glass.dart';
@@ -18,11 +21,27 @@ class GlassTabItem {
 
 /// A floating Liquid Glass capsule holding the tabs. Content scrolls beneath
 /// it. Must sit below a [GlassHost].
-class GlassTabBar extends StatelessWidget {
+///
+/// Tap a tab, or drag the pill sideways: it follows the finger and springs
+/// to the nearest tab on release, carrying the speed of the flick.
+class GlassTabBar extends StatefulWidget {
   static const double height = 64;
   static const double maxWidth = 340;
   static const double _inset = 4;
-  static const double _selectedFill = 0.1;
+  static const double _pillFill = 0.14;
+  static const double _pillGlow = 0.35;
+  static const double _liftedScale = 1.07;
+
+  // The spring that settles the pill: quick, with a slight overshoot.
+  static const double _response = 0.36;
+  static const double _dampingRatio = 0.72;
+  static const Tolerance _settled = Tolerance(distance: 0.002, velocity: 0.02);
+
+  /// How far ahead a flick is projected when choosing the tab, in seconds.
+  static const double _projection = 0.14;
+
+  /// Past either end the pill follows less and less, like a rubber band.
+  static const double _bandPower = 0.7;
 
   final List<GlassTabItem> items;
   final int currentIndex;
@@ -36,55 +55,212 @@ class GlassTabBar extends StatelessWidget {
   });
 
   @override
+  State<GlassTabBar> createState() => _GlassTabBarState();
+}
+
+class _GlassTabBarState extends State<GlassTabBar>
+    with SingleTickerProviderStateMixin {
+  /// Where the pill is, counted in tabs: 0 is the first tab, 1 the second.
+  late final AnimationController _pill = AnimationController.unbounded(
+    vsync: this,
+    value: widget.currentIndex.toDouble(),
+  );
+  late int _target = widget.currentIndex;
+
+  bool _dragging = false;
+
+  /// The tab the pill is nearest to while it is being dragged.
+  int _nearest = 0;
+
+  /// Where on the pill the finger landed, so the pill does not jump to it.
+  double _grab = 0;
+  double _downX = 0;
+
+  int get _last => widget.items.length - 1;
+
+  @override
+  void didUpdateWidget(GlassTabBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The tab was changed from outside this bar; follow it.
+    if (!_dragging && widget.currentIndex != _target) {
+      _springTo(widget.currentIndex, 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pill.dispose();
+    super.dispose();
+  }
+
+  /// Sends the pill to [index] from wherever it is, keeping [velocity]
+  /// (in tabs per second) so a flick carries through.
+  void _springTo(int index, double velocity) {
+    _target = index;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pill.value = index.toDouble();
+      return;
+    }
+    final stiffness = math.pow(2 * math.pi / GlassTabBar._response, 2);
+    final spring = SpringDescription.withDampingRatio(
+      mass: 1,
+      stiffness: stiffness.toDouble(),
+      ratio: GlassTabBar._dampingRatio,
+    );
+    _pill.animateWith(SpringSimulation(
+      spring,
+      _pill.value,
+      index.toDouble(),
+      velocity,
+      tolerance: GlassTabBar._settled,
+    ));
+  }
+
+  double _rubberBand(double x, double max) {
+    if (x < 0) return -math.pow(-x, GlassTabBar._bandPower).toDouble();
+    if (x > max) {
+      return max + math.pow(x - max, GlassTabBar._bandPower).toDouble();
+    }
+    return x;
+  }
+
+  void _select(int index) {
+    _springTo(index, 0);
+    widget.onTap(index);
+  }
+
+  void _dragStart(double slotWidth) {
+    final pillLeft = _pill.value * slotWidth;
+    final onPill = _downX >= pillLeft && _downX <= pillLeft + slotWidth;
+    _grab = onPill ? _downX - pillLeft : slotWidth / 2;
+    _pill.stop();
+    setState(() {
+      _dragging = true;
+      _nearest = _pill.value.round().clamp(0, _last).toInt();
+    });
+  }
+
+  void _dragUpdate(DragUpdateDetails details, double slotWidth) {
+    if (!_dragging) return;
+    final left =
+        _rubberBand(details.localPosition.dx - _grab, _last * slotWidth);
+    _pill.value = left / slotWidth;
+    final nearest = _pill.value.round().clamp(0, _last).toInt();
+    if (nearest != _nearest) setState(() => _nearest = nearest);
+  }
+
+  void _dragEnd(double pixelsPerSecond, double slotWidth) {
+    if (!_dragging) return;
+    final velocity = pixelsPerSecond / slotWidth;
+    // Aim for where the flick is heading, not where the finger stopped.
+    final projected = _pill.value + velocity * GlassTabBar._projection;
+    final index = projected.round().clamp(0, _last).toInt();
+    setState(() => _dragging = false);
+    _springTo(index, velocity);
+    if (index != widget.currentIndex) widget.onTap(index);
+  }
+
+  void _dragCancel() {
+    if (!_dragging) return;
+    setState(() => _dragging = false);
+    _springTo(widget.currentIndex, 0);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    // -1 is the first tab's slot and 1 the last.
-    final slot = items.length < 2
-        ? 0.0
-        : -1 + 2 * currentIndex / (items.length - 1);
+    final shown = _dragging ? _nearest : widget.currentIndex;
     return GlassSurface(
-      radius: height / 2,
+      radius: GlassTabBar.height / 2,
       shadow: true,
       child: SizedBox(
-        height: height,
+        height: GlassTabBar.height,
         child: Padding(
-          padding: const EdgeInsets.all(_inset),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // One pill slides to the selected tab, so the eye can follow
-              // where the selection went.
-              AnimatedAlign(
-                alignment: Alignment(slot, 0),
-                duration: reduceMotion ? Duration.zero : AppMotion.move,
-                curve: AppMotion.easeInOut,
-                child: FractionallySizedBox(
-                  widthFactor: 1 / items.length,
-                  heightFactor: 1,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.label.withValues(alpha: _selectedFill),
-                      borderRadius: BorderRadius.circular(height / 2),
-                    ),
-                  ),
-                ),
-              ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < items.length; i++)
-                    Expanded(
-                      child: _TabButton(
-                        item: items[i],
-                        selected: i == currentIndex,
-                        onTap: () => onTap(i),
+          padding: const EdgeInsets.all(GlassTabBar._inset),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final slotWidth = constraints.maxWidth / widget.items.length;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragDown: (details) =>
+                    _downX = details.localPosition.dx,
+                onHorizontalDragStart: (_) => _dragStart(slotWidth),
+                onHorizontalDragUpdate: (details) =>
+                    _dragUpdate(details, slotWidth),
+                onHorizontalDragEnd: (details) =>
+                    _dragEnd(details.primaryVelocity ?? 0, slotWidth),
+                onHorizontalDragCancel: _dragCancel,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // One pill moves to the selected tab, so the eye can
+                    // follow where the selection went. Only its transform
+                    // changes while it moves.
+                    AnimatedBuilder(
+                      animation: _pill,
+                      builder: (context, pill) => Transform.translate(
+                        offset: Offset(_pill.value * slotWidth, 0),
+                        child: pill,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(
+                          width: slotWidth,
+                          height: double.infinity,
+                          child: _Pill(lifted: _dragging),
+                        ),
                       ),
                     ),
-                ],
-              ),
-            ],
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < widget.items.length; i++)
+                          Expanded(
+                            child: _TabButton(
+                              item: widget.items[i],
+                              selected: i == shown,
+                              onTap: () => _select(i),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The highlight behind the selected tab. It carries a soft accent glow and
+/// grows slightly while a finger is holding it.
+class _Pill extends StatelessWidget {
+  final bool lifted;
+
+  const _Pill({required this.lifted});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : AppMotion.quick;
+    return AnimatedScale(
+      scale: lifted ? GlassTabBar._liftedScale : 1,
+      duration: duration,
+      curve: AppMotion.easeOut,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.accent.withValues(alpha: GlassTabBar._pillFill),
+          borderRadius: BorderRadius.circular(GlassTabBar.height / 2),
+          boxShadow: [
+            BoxShadow(
+              color: colors.accent.withValues(alpha: GlassTabBar._pillGlow),
+              blurRadius: 14,
+            ),
+          ],
         ),
       ),
     );
@@ -115,7 +291,7 @@ class _TabButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        // The color eases to its new value while the pill slides over.
+        // The color eases to its new value while the pill moves over.
         child: TweenAnimationBuilder<Color?>(
           tween: ColorTween(end: color),
           duration: duration,

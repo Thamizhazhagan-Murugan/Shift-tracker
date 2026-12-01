@@ -255,6 +255,29 @@ void main() {
     });
   }
 
+  testWidgets('dragging the tab pill to another tab opens it',
+      (tester) async {
+    await _pumpApp(tester);
+    expect(find.text('Punch in'), findsOneWidget);
+
+    // Drag from the Track tab across to the Trends tab.
+    await tester.drag(find.text('Track').last, const Offset(210, 0));
+    await _settle(tester);
+
+    expect(find.byType(HoursBarChart), findsOneWidget);
+    expect(find.text('Punch in'), findsNothing);
+  });
+
+  testWidgets('a short drag springs the tab pill back', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.drag(find.text('Track').last, const Offset(30, 0));
+    await _settle(tester);
+
+    expect(find.text('Punch in'), findsOneWidget);
+    expect(find.byType(HoursBarChart), findsNothing);
+  });
+
   testWidgets('the tab transition can be changed in settings', (tester) async {
     final repo = await _pumpApp(tester);
     expect(repo.loadSettings().tabMotion, TabMotion.slide);
