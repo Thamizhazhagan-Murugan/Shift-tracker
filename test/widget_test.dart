@@ -1,57 +1,144 @@
-import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:table_calendar/table_calendar.dart';
 
 import 'package:shift_tracker/main.dart';
+import 'package:shift_tracker/models/settings.dart';
 import 'package:shift_tracker/services/repository.dart';
+import 'package:shift_tracker/widgets/hours_bar_chart.dart';
+import 'package:shift_tracker/widgets/month_grid.dart';
+
+Future<Repository> _pumpApp(WidgetTester tester) async {
+  // A phone-sized screen (360 x 800), so the layout matches real use.
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({});
+  final repo = await Repository.open();
+  await tester.pumpWidget(ShiftTrackerApp(repository: repo));
+  return repo;
+}
+
+/// Lets sheet, toast and button animations finish. The first pump starts
+/// them; the second moves the clock past their end.
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
 
 void main() {
-  testWidgets('punch in then punch out records a shift',
-      (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final repo = await Repository.open();
-    await tester.pumpWidget(ShiftTrackerApp(repository: repo));
+  testWidgets('punch in then punch out records a shift', (tester) async {
+    final repo = await _pumpApp(tester);
 
-    // Starts clocked out.
-    expect(find.text('Clocked out'), findsOneWidget);
-    expect(find.text('Punch In'), findsOneWidget);
+    expect(find.text('Off the clock'), findsOneWidget);
+    expect(find.text('Punch in'), findsOneWidget);
 
-    // Punch in.
-    await tester.tap(find.text('Punch In'));
-    await tester.pump();
-    expect(find.text('Clocked in'), findsOneWidget);
-    expect(find.text('Punch Out'), findsOneWidget);
+    await tester.tap(find.text('Punch in'));
+    await _settle(tester);
+    expect(find.textContaining('On the clock since'), findsOneWidget);
+    expect(find.text('Punch out'), findsOneWidget);
+    expect(repo.loadShifts().single.inProgress, isTrue);
 
-    // Punch out.
-    await tester.tap(find.text('Punch Out'));
-    await tester.pump();
-    expect(find.text('Clocked out'), findsOneWidget);
-
-    // One shift now appears in the list (shows "in progress"? no — completed).
-    expect(repo.loadShifts().length, 1);
+    await tester.tap(find.text('Punch out'));
+    await _settle(tester);
+    expect(find.text('Off the clock'), findsOneWidget);
+    expect(repo.loadShifts().single.inProgress, isFalse);
   });
 
-  testWidgets('calendar and trends tabs render', (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final repo = await Repository.open();
-    await tester.pumpWidget(ShiftTrackerApp(repository: repo));
+  testWidgets('undo after punching in removes the shift', (tester) async {
+    final repo = await _pumpApp(tester);
 
-    // Calendar tab shows an interactive month calendar.
-    await tester.tap(find.text('Calendar'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TableCalendar<double>), findsOneWidget);
+    await tester.tap(find.text('Punch in'));
+    await _settle(tester);
+    expect(find.textContaining('Punched in at'), findsOneWidget);
 
-    // Trends tab shows the bar chart and mode switcher.
-    await tester.tap(find.text('Trends'));
-    await tester.pumpAndSettle();
-    expect(find.byType(BarChart), findsOneWidget);
-    expect(find.text('Hours per day'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await _settle(tester);
 
-    // Switching to Week mode re-renders without error.
-    await tester.tap(find.text('Week'));
-    await tester.pumpAndSettle();
-    expect(find.text('Hours per week'), findsOneWidget);
-    expect(find.byType(BarChart), findsOneWidget);
+    expect(find.text('Off the clock'), findsOneWidget);
+    expect(repo.loadShifts(), isEmpty);
+  });
+
+  testWidgets('undo after punching out reopens the shift', (tester) async {
+    final repo = await _pumpApp(tester);
+    await tester.tap(find.text('Punch in'));
+    await _settle(tester);
+    await tester.tap(find.text('Punch out'));
+    await _settle(tester);
+    expect(find.textContaining('Punched out at'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await _settle(tester);
+
+    expect(find.text('Punch out'), findsOneWidget);
+    expect(repo.loadShifts().single.inProgress, isTrue);
+  });
+
+  testWidgets('the undo message goes away on its own', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.text('Punch in'));
+    await _settle(tester);
+    expect(find.text('Undo'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 6));
+    await _settle(tester);
+
+    expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('the pay period shows progress toward the target',
+      (tester) async {
+    await _pumpApp(tester);
+
+    expect(find.text('This pay period'), findsOneWidget);
+    expect(
+      find.text('of ${Settings.defaultTargetHours} hours, 80.00 to go'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('calendar and trends tabs render', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('Calendar').last);
+    await _settle(tester);
+    expect(find.byType(MonthGrid), findsOneWidget);
+    expect(find.text('No shifts on this day.'), findsOneWidget);
+
+    await tester.tap(find.text('Trends').last);
+    await _settle(tester);
+    expect(find.byType(HoursBarChart), findsOneWidget);
+    expect(find.text('Total shown'), findsOneWidget);
+  });
+
+  testWidgets('settings can raise the target hours', (tester) async {
+    final repo = await _pumpApp(tester);
+
+    await tester.tap(find.byIcon(CupertinoIcons.gear));
+    await _settle(tester);
+    expect(find.text('Target hours per period'), findsOneWidget);
+
+    await tester.tap(find.byIcon(CupertinoIcons.plus_circle));
+    await tester.pump();
+    await tester.tap(find.text('Done'));
+    await _settle(tester);
+
+    expect(repo.loadSettings().targetHours,
+        Settings.defaultTargetHours + Settings.targetStep);
+    expect(find.text('of 84 hours, 84.00 to go'), findsOneWidget);
+  });
+
+  testWidgets('a shift can be added from the Track tab', (tester) async {
+    final repo = await _pumpApp(tester);
+
+    await tester.tap(find.text('Add shift'));
+    await _settle(tester);
+    expect(find.text('Add a shift'), findsOneWidget);
+
+    await tester.tap(find.text('Save'));
+    await _settle(tester);
+
+    expect(repo.loadShifts(), hasLength(1));
+    expect(repo.loadShifts().single.inProgress, isFalse);
   });
 }

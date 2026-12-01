@@ -1,13 +1,17 @@
-import 'package:flutter/material.dart';
-import 'package:table_calendar/table_calendar.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../models/shift.dart';
+import '../theme/app_theme.dart';
+import '../utils/calendar_grid.dart';
 import '../utils/format.dart';
 import '../utils/time_utils.dart';
-import 'widgets.dart';
+import '../widgets/app_nav_bar.dart';
+import '../widgets/group_card.dart';
+import '../widgets/month_grid.dart';
+import '../widgets/shift_list.dart';
 
-/// Interactive month calendar: each day shows hours worked; tap a day to see
-/// and edit that day's shifts.
+/// Month calendar shaded by hours worked. Tap a day to see and edit that
+/// day's shifts, or add one to it.
 class CalendarTab extends StatefulWidget {
   final List<Shift> shifts;
   final int rounding;
@@ -27,139 +31,145 @@ class CalendarTab extends StatefulWidget {
 }
 
 class _CalendarTabState extends State<CalendarTab> {
-  DateTime _focusedDay = DateTime.now();
-  DateTime _selectedDay = dayKey(DateTime.now());
+  late DateTime _month;
+  late DateTime _selectedDay;
+
+  @override
+  void initState() {
+    super.initState();
+    final today = dayKey(DateTime.now());
+    _month = monthStart(today);
+    _selectedDay = today;
+  }
+
+  void _showMonth(int offset) {
+    setState(() => _month = addMonths(_month, offset));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final byDay = hoursByDay(widget.shifts, widget.rounding);
-    final accent = Theme.of(context).colorScheme.primary;
-
+    final colors = AppColors.of(context);
+    final now = DateTime.now();
+    final byDay = hoursByDay(widget.shifts, widget.rounding, now: now);
+    final monthTotal = hoursInRange(
+        widget.shifts, _month, addMonths(_month, 1), widget.rounding,
+        now: now);
     final dayShifts = widget.shifts
-        .where((s) => dayKey(s.start) == dayKey(_selectedDay))
+        .where((s) => dayKey(s.start) == _selectedDay)
         .toList()
       ..sort((a, b) => a.start.compareTo(b.start));
-    final dayTotal = hoursOnDay(widget.shifts, _selectedDay, widget.rounding);
+    final dayTotal =
+        hoursOnDay(widget.shifts, _selectedDay, widget.rounding, now: now);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-      children: [
-        AppCard(
-          padding: const EdgeInsets.all(8),
-          child: TableCalendar<double>(
-            firstDay: DateTime(2000),
-            lastDay: DateTime(2100),
-            focusedDay: _focusedDay,
-            currentDay: dayKey(DateTime.now()),
-            selectedDayPredicate: (d) => isSameDay(_selectedDay, d),
-            availableCalendarFormats: const {CalendarFormat.month: 'Month'},
-            startingDayOfWeek: StartingDayOfWeek.sunday,
-            eventLoader: (day) {
-              final h = byDay[dayKey(day)];
-              return h != null && h > 0 ? [h] : const [];
-            },
-            onDaySelected: (selected, focused) {
-              setState(() {
-                _selectedDay = dayKey(selected);
-                _focusedDay = focused;
-              });
-            },
-            onPageChanged: (focused) => _focusedDay = focused,
-            headerStyle: const HeaderStyle(
-              formatButtonVisible: false,
-              titleCentered: true,
-              titleTextStyle:
-                  TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            daysOfWeekStyle: DaysOfWeekStyle(
-              weekdayStyle: TextStyle(color: Colors.white.withOpacity(0.6)),
-              weekendStyle: TextStyle(color: Colors.white.withOpacity(0.4)),
-            ),
-            calendarStyle: CalendarStyle(
-              outsideDaysVisible: false,
-              defaultTextStyle: const TextStyle(color: Colors.white),
-              weekendTextStyle: TextStyle(color: Colors.white.withOpacity(0.7)),
-              todayDecoration: BoxDecoration(
-                color: accent.withOpacity(0.35),
-                shape: BoxShape.circle,
-              ),
-              selectedDecoration: BoxDecoration(
-                color: accent,
-                shape: BoxShape.circle,
-              ),
-            ),
-            calendarBuilders: CalendarBuilders<double>(
-              markerBuilder: (context, day, events) {
-                if (events.isEmpty) return null;
-                return Positioned(
-                  bottom: 1,
-                  child: Text(
-                    fmtHours(events.first),
-                    style: const TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF34D399),
+    return CupertinoPageScaffold(
+      backgroundColor: colors.background,
+      child: CustomScrollView(
+        slivers: [
+          const AppNavBar(title: 'Calendar'),
+          SliverToBoxAdapter(
+            child: GroupCard(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8, bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                fmtMonthYear(_month),
+                                style: TextStyle(
+                                  color: colors.label,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${fmtHours(monthTotal)} hours',
+                                style: TextStyle(
+                                  color: colors.secondaryLabel,
+                                  fontSize: 15,
+                                  fontFeatures: tabularFigures,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconAction(
+                          icon: CupertinoIcons.chevron_left,
+                          label: 'Previous month',
+                          onPressed: () => _showMonth(-1),
+                        ),
+                        IconAction(
+                          icon: CupertinoIcons.chevron_right,
+                          label: 'Next month',
+                          onPressed: () => _showMonth(1),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
+                  MonthGrid(
+                    month: _month,
+                    hoursByDay: byDay,
+                    selectedDay: _selectedDay,
+                    today: now,
+                    onSelect: (day) => setState(() => _selectedDay = day),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      fmtLongDay(_selectedDay),
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
+          SliverToBoxAdapter(
+            child: SectionHeader(
+              title: fmtLongDay(_selectedDay),
+              trailing: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Text(
+                  '${fmtHours(dayTotal)} h',
+                  style: TextStyle(
+                    color: colors.secondaryLabel,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: tabularFigures,
                   ),
-                  Text(
-                    '${fmtHours(dayTotal)} h',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (dayShifts.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text('No shifts on this day.',
-                      style:
-                          TextStyle(color: Colors.white.withOpacity(0.5))),
-                )
-              else
-                for (final s in dayShifts) ...[
-                  ShiftRow(
-                    shift: s,
-                    hours: shiftHours(s, widget.rounding),
-                    onTap: () => widget.onEditShift(s),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => widget.onAddOnDay(_selectedDay),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add shift on this day'),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      ],
+          SliverToBoxAdapter(
+            child: ShiftList(
+              shifts: dayShifts,
+              rounding: widget.rounding,
+              now: now,
+              showDay: false,
+              emptyText: 'No shifts on this day.',
+              onTap: widget.onEditShift,
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(pagePadding, 12, pagePadding, 0),
+              child: CupertinoButton(
+                color: colors.card,
+                borderRadius: BorderRadius.circular(cardRadius),
+                onPressed: () => widget.onAddOnDay(_selectedDay),
+                child: Text(
+                  'Add a shift on this day',
+                  style: TextStyle(
+                    color: colors.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(child: SizedBox(height: bottomInset + 24)),
+        ],
+      ),
     );
   }
 }

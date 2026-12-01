@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 import 'screens/root_screen.dart';
 import 'services/repository.dart';
@@ -15,23 +15,16 @@ Future<void> main() async {
 
 class ShiftTrackerApp extends StatelessWidget {
   final Repository repository;
+
   const ShiftTrackerApp({super.key, required this.repository});
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF4F46E5);
-    return MaterialApp(
+    // No fixed brightness: the app follows the phone's light or dark setting.
+    return CupertinoApp(
       title: 'Shift Tracker',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF0F172A),
-      ),
+      theme: const CupertinoThemeData(primaryColor: CupertinoColors.systemBlue),
       home: RootScreen(repository: repository),
     );
   }

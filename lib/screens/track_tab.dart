@@ -1,0 +1,529 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
+
+import '../models/settings.dart';
+import '../models/shift.dart';
+import '../theme/app_theme.dart';
+import '../utils/format.dart';
+import '../utils/period_summary.dart';
+import '../utils/punch.dart';
+import '../utils/time_utils.dart';
+import '../widgets/app_nav_bar.dart';
+import '../widgets/group_card.dart';
+import '../widgets/pressable.dart';
+import '../widgets/shift_list.dart';
+
+/// The "Track" tab: live status, the pay-period summary, the shift list and
+/// the punch button, which stays in reach at the bottom.
+class TrackTab extends StatefulWidget {
+  final List<Shift> shifts;
+  final Settings settings;
+  final int periodOffset;
+  final VoidCallback onPunch;
+  final void Function(Shift) onEditShift;
+  final VoidCallback onAddShift;
+  final VoidCallback onPrevPeriod;
+  final VoidCallback? onNextPeriod;
+  final VoidCallback onOpenSettings;
+
+  const TrackTab({
+    super.key,
+    required this.shifts,
+    required this.settings,
+    required this.periodOffset,
+    required this.onPunch,
+    required this.onEditShift,
+    required this.onAddShift,
+    required this.onPrevPeriod,
+    required this.onNextPeriod,
+    required this.onOpenSettings,
+  });
+
+  @override
+  State<TrackTab> createState() => _TrackTabState();
+}
+
+class _TrackTabState extends State<TrackTab> {
+  static const Duration _tick = Duration(seconds: 1);
+  static const double _buttonGap = 12;
+  static const double _fadeHeight = 56;
+
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    // Redraw once a second so the running clock stays live while clocked in.
+    _ticker = Timer.periodic(_tick, (_) {
+      if (mounted && activeShift(widget.shifts) != null) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final now = DateTime.now();
+    final settings = widget.settings;
+    final active = activeShift(widget.shifts);
+    final period =
+        viewedPeriod(settings.periodStart, widget.periodOffset, now: now);
+    final summary = summarizePeriod(widget.shifts, period,
+        settings.roundingMinutes, settings.targetHours,
+        now: now);
+    final inPeriod = shiftsStartingIn(widget.shifts, period.start, period.end);
+    final todayHours =
+        hoursOnDay(widget.shifts, now, settings.roundingMinutes, now: now);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final buttonArea = bottomInset + punchButtonHeight + _buttonGap * 2;
+
+    return CupertinoPageScaffold(
+      backgroundColor: colors.background,
+      child: Stack(
+        children: [
+          CustomScrollView(
+            slivers: [
+              AppNavBar(
+                title: 'Shift Tracker',
+                trailing: IconAction(
+                  icon: CupertinoIcons.gear,
+                  label: 'Settings',
+                  onPressed: widget.onOpenSettings,
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: _StatusHeader(
+                  active: active,
+                  now: now,
+                  todayHours: todayHours,
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: _PeriodCard(
+                  period: period,
+                  summary: summary,
+                  isCurrent: widget.periodOffset == 0,
+                  onPrev: widget.onPrevPeriod,
+                  onNext: widget.onNextPeriod,
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: SectionHeader(
+                  title: 'Shifts',
+                  trailing: CupertinoButton(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    minSize: minTouchTarget,
+                    onPressed: widget.onAddShift,
+                    child: const Text('Add shift'),
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: ShiftList(
+                  shifts: inPeriod,
+                  rounding: settings.roundingMinutes,
+                  now: now,
+                  emptyText:
+                      'No shifts in this pay period. Punch in, or add one '
+                      'you missed.',
+                  onTap: widget.onEditShift,
+                ),
+              ),
+              SliverToBoxAdapter(child: SizedBox(height: buttonArea + 16)),
+            ],
+          ),
+          // Fades content out where it meets the punch button.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: SizedBox(
+                height: buttonArea + _fadeHeight,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, 0.45, 1],
+                      colors: [
+                        colors.background.withOpacity(0),
+                        colors.background.withOpacity(0.9),
+                        colors.background,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: pagePadding,
+            right: pagePadding,
+            bottom: bottomInset + _buttonGap,
+            child: _PunchButton(
+              clockedIn: active != null,
+              onPressed: widget.onPunch,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusHeader extends StatelessWidget {
+  final Shift? active;
+  final DateTime now;
+  final double todayHours;
+
+  const _StatusHeader({
+    required this.active,
+    required this.now,
+    required this.todayHours,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final shift = active;
+    final clockedIn = shift != null;
+    final String status;
+    final String big;
+    final String caption;
+    if (shift != null) {
+      status = 'On the clock since ${fmtClock(shift.start)}';
+      big = fmtTimer(now.difference(shift.start));
+      caption = '${fmtHours(todayHours)} hours today';
+    } else {
+      status = 'Off the clock';
+      big = fmtHours(todayHours);
+      caption = 'hours worked today';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (clockedIn) ...[
+                SizedBox(
+                  width: 10,
+                  height: 10,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.clockedIn,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    color: clockedIn ? colors.label : colors.secondaryLabel,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: tabularFigures,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              big,
+              maxLines: 1,
+              style: TextStyle(
+                color: clockedIn ? colors.label : colors.secondaryLabel,
+                fontSize: 80,
+                height: 1.05,
+                fontWeight: FontWeight.w300,
+                letterSpacing: -1.5,
+                fontFeatures: tabularFigures,
+              ),
+            ),
+          ),
+          Text(
+            caption,
+            style: TextStyle(
+              color: colors.secondaryLabel,
+              fontSize: 15,
+              fontFeatures: tabularFigures,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeriodCard extends StatelessWidget {
+  final PayPeriod period;
+  final PeriodSummary summary;
+  final bool isCurrent;
+  final VoidCallback onPrev;
+  final VoidCallback? onNext;
+
+  const _PeriodCard({
+    required this.period,
+    required this.summary,
+    required this.isCurrent,
+    required this.onPrev,
+    required this.onNext,
+  });
+
+  String get _progressText {
+    final target = summary.targetHours;
+    return summary.isOverTarget
+        ? 'hours, ${fmtHours(-summary.remaining)} over your $target'
+        : 'of $target hours, ${fmtHours(summary.remaining)} to go';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return GroupCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isCurrent ? 'This pay period' : 'Pay period',
+                      style: TextStyle(
+                        color: colors.label,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      '${fmtShortDate(period.start)} to '
+                      '${fmtShortDate(period.lastDay)}',
+                      style: TextStyle(
+                        color: colors.secondaryLabel,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconAction(
+                icon: CupertinoIcons.chevron_left,
+                label: 'Previous pay period',
+                onPressed: onPrev,
+              ),
+              IconAction(
+                icon: CupertinoIcons.chevron_right,
+                label: 'Next pay period',
+                onPressed: onNext,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            fmtHours(summary.total),
+            style: TextStyle(
+              color: colors.label,
+              fontSize: 44,
+              height: 1.1,
+              fontWeight: FontWeight.w600,
+              fontFeatures: tabularFigures,
+            ),
+          ),
+          Text(
+            _progressText,
+            style: TextStyle(
+              color: colors.secondaryLabel,
+              fontSize: 15,
+              fontFeatures: tabularFigures,
+            ),
+          ),
+          const SizedBox(height: 14),
+          _ProgressBar(summary: summary),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _WeekStat(
+                  swatch: colors.accent,
+                  label: 'Week 1, from ${fmtShortDate(period.start)}',
+                  hours: summary.week1,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _WeekStat(
+                  swatch: colors.accentSoft,
+                  label: 'Week 2, from ${fmtShortDate(period.midpoint)}',
+                  hours: summary.week2,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressBar extends StatelessWidget {
+  static const double _height = 10;
+  static const int _steps = 1000;
+
+  final PeriodSummary summary;
+
+  const _ProgressBar({required this.summary});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final week1 = (summary.week1Fraction * _steps).round();
+    final week2 = (summary.week2Fraction * _steps).round();
+    final rest = _steps - week1 - week2;
+    return Semantics(
+      label: '${fmtHours(summary.total)} of ${summary.targetHours} target '
+          'hours',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(_height / 2),
+        child: SizedBox(
+          height: _height,
+          child: ColoredBox(
+            color: colors.fill,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (week1 > 0)
+                  Expanded(
+                    flex: week1,
+                    child: ColoredBox(color: colors.accent),
+                  ),
+                if (week2 > 0)
+                  Expanded(
+                    flex: week2,
+                    child: ColoredBox(color: colors.accentSoft),
+                  ),
+                if (rest > 0) Spacer(flex: rest),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeekStat extends StatelessWidget {
+  final Color swatch;
+  final String label;
+  final double hours;
+
+  const _WeekStat({
+    required this.swatch,
+    required this.label,
+    required this.hours,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            SizedBox(
+              width: 8,
+              height: 8,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: swatch,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: colors.secondaryLabel, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          fmtHours(hours),
+          style: TextStyle(
+            color: colors.label,
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+            fontFeatures: tabularFigures,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PunchButton extends StatelessWidget {
+  static const Duration _colorChange = Duration(milliseconds: 200);
+
+  final bool clockedIn;
+  final VoidCallback onPressed;
+
+  const _PunchButton({required this.clockedIn, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final duration =
+        MediaQuery.disableAnimationsOf(context) ? Duration.zero : _colorChange;
+    return Pressable(
+      onPressed: onPressed,
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Curves.easeOut,
+        height: punchButtonHeight,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: clockedIn ? AppColors.punchOut : AppColors.punchIn,
+          borderRadius: BorderRadius.circular(punchButtonHeight / 2),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 16,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Text(
+          clockedIn ? 'Punch out' : 'Punch in',
+          style: const TextStyle(
+            color: AppColors.onPunch,
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}

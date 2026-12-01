@@ -14,6 +14,18 @@ class Shift {
 
   bool get inProgress => end == null;
 
+  /// A copy with the given fields replaced. [end] can only be set here, not
+  /// cleared; use [reopened] to clear it.
+  Shift copyWith({DateTime? start, DateTime? end, String? note}) => Shift(
+        id: id,
+        start: start ?? this.start,
+        end: end ?? this.end,
+        note: note ?? this.note,
+      );
+
+  /// A copy that is in progress again (no punch-out time).
+  Shift reopened() => Shift(id: id, start: start, note: note);
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'start': start.toIso8601String(),

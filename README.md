@@ -7,21 +7,23 @@ A native **Android** app (built with **Flutter**) to **punch in / punch out** of
 Three tabs along the bottom:
 
 **Track**
-- **One-tap punch in / punch out.** Your clock-in time is recorded, and hours
-  are calculated from the punch-in and punch-out timestamps (no battery-draining
-  background timer). While clocked in it shows when you came in and a "so far"
-  snapshot that refreshes when you reopen the app.
-- **Biweekly pay-period totals**, split into Week 1 / Week 2.
-- Navigate to **previous pay periods** with the ‹ › arrows.
-- **Shift history** grouped by day — tap any shift to edit times or add a note.
+- **One-tap punch in / punch out**, with the button always in reach at the
+  bottom of the screen. Hours are calculated from the punch-in and punch-out
+  timestamps.
+- **Live running clock** while you are clocked in.
+- **Undo** for a few seconds after every punch, in case of a mis-tap.
+- **Biweekly pay-period totals** against a **target** you set, with a progress
+  bar split into Week 1 / Week 2 and the hours left or over.
+- Navigate to **previous pay periods** with the arrows.
+- **Shift history**: tap any shift to edit times, add a note or delete it.
 - **Add shifts manually** (e.g. if you forgot to punch in).
 
 **Calendar**
-- An **interactive month calendar** showing the hours worked on each day.
-- Tap any day to see its total and its shifts; edit them or add a shift to that day.
+- A month grid where each worked day is **shaded by hours** and shows its total.
+- Tap any day to see its shifts; edit them or add a shift to that day.
 
 **Trends**
-- An **interactive bar chart** of hours worked, switchable between **Day / Week / Month**.
+- A bar chart of hours worked, switchable between **Day / Week / Month**.
 - Tap a bar to see the exact date/period and hours.
 - Summary stats: this period, average per period, and total shown.
 
@@ -34,9 +36,16 @@ Three tabs along the bottom:
 
 **Settings**
 - **Choose when your biweekly period starts** (pay-period anchor date).
+- **Target hours per pay period** (default 80).
 - **Optional time rounding** (5 / 6 / 15 min).
 
-Dark, mobile-first Material 3 UI.
+## Design
+
+The interface follows Apple's design conventions, built with Flutter's
+Cupertino widgets: large collapsing titles, inset grouped lists, a translucent
+tab bar that content blurs beneath, bottom sheets with wheel pickers, and
+system colors that follow the phone's light or dark setting. Buttons respond
+on press, and motion is reduced when the system asks for it.
 
 ## Project structure
 
@@ -45,23 +54,42 @@ lib/
   main.dart                  App entry + theme
   models/
     shift.dart               Shift data model
-    settings.dart            Pay-period anchor + rounding
+    settings.dart            Pay-period anchor, rounding, target hours
   services/
     repository.dart          Local persistence (shared_preferences)
+    widget_service.dart      Home-screen widget bridge
+  theme/
+    app_theme.dart           System colors and shared sizes
   utils/
     time_utils.dart          Pay-period math, per-shift hours, aggregation
+    period_summary.dart      Pay-period totals against the target
+    punch.dart               Punch in / out / undo as pure list functions
+    trends.dart              Day / week / month chart buckets and stats
+    calendar_grid.dart       Month grid cells
     format.dart              Date/time formatting helpers
   screens/
-    root_screen.dart         Shell: owns state + bottom navigation
-    home_tab.dart            Track tab (punch, period summary, shift list)
-    calendar_tab.dart        Interactive month calendar (hours per day)
-    trends_tab.dart          Interactive day/week/month bar chart
-    settings_sheet.dart      Settings bottom sheet (period start, rounding)
+    root_screen.dart         Shell: owns state, tab bar and undo message
+    track_tab.dart           Track tab (status, period summary, shift list)
+    calendar_tab.dart        Month calendar shaded by hours
+    trends_tab.dart          Day/week/month bar chart
+    settings_sheet.dart      Settings bottom sheet
     shift_edit_sheet.dart    Add/edit/delete shift bottom sheet
-    widgets.dart             Shared widgets (card, shift row)
+  widgets/
+    app_nav_bar.dart         Large-title navigation bar, icon button
+    group_card.dart          Grouped surface, row divider, section header
+    shift_list.dart          Grouped list of shifts
+    month_grid.dart          Month grid
+    hours_bar_chart.dart     Bar chart
+    pressable.dart           Press feedback
+    sheet_scaffold.dart      Shared bottom-sheet chrome
+    undo_toast.dart          Undo message
 test/
-  time_utils_test.dart       Unit tests for hours, pay-period, aggregation
-  widget_test.dart           Punch flow + calendar/trends render tests
+  time_utils_test.dart       Hours, pay-period and aggregation
+  period_summary_test.dart   Target progress
+  punch_test.dart            Punch in / out / undo
+  trends_test.dart           Chart buckets, stats and month grid
+  format_settings_test.dart  Formatting and settings storage
+  widget_test.dart           Punch, undo, settings and tab flows
 ```
 
 ## Download the APK from GitHub Actions (no setup needed)

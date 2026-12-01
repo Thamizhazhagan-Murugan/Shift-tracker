@@ -1,7 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../models/shift.dart';
+import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../widgets/group_card.dart';
+import '../widgets/sheet_scaffold.dart';
 
 /// Result returned from the edit sheet.
 class ShiftEditResult {
@@ -9,21 +12,29 @@ class ShiftEditResult {
   final DateTime? end;
   final String note;
   final bool deleted;
-  ShiftEditResult({
+
+  const ShiftEditResult({
     required this.start,
     required this.end,
     required this.note,
     this.deleted = false,
   });
 
-  factory ShiftEditResult.delete() =>
-      ShiftEditResult(start: DateTime.now(), end: null, note: '', deleted: true);
+  factory ShiftEditResult.delete() => ShiftEditResult(
+      start: DateTime.now(), end: null, note: '', deleted: true);
 }
+
+enum _Field { none, start, end }
 
 /// Bottom sheet to add or edit a shift.
 class ShiftEditSheet extends StatefulWidget {
+  static const int maxNoteLength = 120;
+  static const Duration defaultLength = Duration(hours: 8);
+  static const int defaultStartHour = 9;
+
   final Shift? shift; // null = adding a new shift
   final DateTime? initialDay; // default day for a new shift (from calendar)
+
   const ShiftEditSheet({super.key, this.shift, this.initialDay});
 
   @override
@@ -31,170 +42,212 @@ class ShiftEditSheet extends StatefulWidget {
 }
 
 class _ShiftEditSheetState extends State<ShiftEditSheet> {
+  static const double _pickerHeight = 200;
+
   late DateTime _start;
   DateTime? _end;
-  late TextEditingController _noteController;
+  late final TextEditingController _note;
+  _Field _open = _Field.none;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    final s = widget.shift;
-    if (s != null) {
-      _start = s.start;
-      _end = s.end;
-      _noteController = TextEditingController(text: s.note);
-    } else {
-      final base = widget.initialDay ?? DateTime.now();
-      final hour = widget.initialDay != null ? 9 : DateTime.now().hour;
-      _start = DateTime(base.year, base.month, base.day, hour);
-      _end = _start.add(const Duration(hours: 8));
-      _noteController = TextEditingController();
+    final shift = widget.shift;
+    if (shift != null) {
+      _start = shift.start;
+      _end = shift.end;
+      _note = TextEditingController(text: shift.note);
+      return;
     }
+    final now = DateTime.now();
+    final day = widget.initialDay;
+    _start = day == null
+        ? DateTime(now.year, now.month, now.day, now.hour)
+        : DateTime(day.year, day.month, day.day,
+            ShiftEditSheet.defaultStartHour);
+    _end = _start.add(ShiftEditSheet.defaultLength);
+    _note = TextEditingController();
   }
 
   @override
   void dispose() {
-    _noteController.dispose();
+    _note.dispose();
     super.dispose();
   }
 
-  Future<DateTime?> _pickDateTime(DateTime initial) async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (date == null || !mounted) return null;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-    );
-    if (time == null) return null;
-    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  void _toggle(_Field field) {
+    setState(() {
+      _error = null;
+      if (field == _Field.end && _end == null) {
+        final now = DateTime.now();
+        _end = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+      }
+      _open = _open == field ? _Field.none : field;
+    });
+  }
+
+  void _markInProgress() {
+    setState(() {
+      _end = null;
+      _open = _Field.none;
+      _error = null;
+    });
   }
 
   void _save() {
-    if (_end != null && _end!.isBefore(_start)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('End time must be after start time.')),
-      );
+    final end = _end;
+    if (end != null && !end.isAfter(_start)) {
+      setState(() => _error =
+          'The punch-out time must be after the punch-in time.');
       return;
     }
     Navigator.pop(
       context,
-      ShiftEditResult(
-        start: _start,
-        end: _end,
-        note: _noteController.text.trim(),
+      ShiftEditResult(start: _start, end: end, note: _note.text.trim()),
+    );
+  }
+
+  String _format(DateTime d) => '${fmtLongDay(d)}, ${fmtClock(d)}';
+
+  Widget _picker(DateTime value, ValueChanged<DateTime> onChanged) {
+    return SizedBox(
+      height: _pickerHeight,
+      child: CupertinoDatePicker(
+        key: ValueKey(_open),
+        mode: CupertinoDatePickerMode.dateAndTime,
+        initialDateTime: value,
+        onDateTimeChanged: onChanged,
       ),
     );
   }
 
-  String _fmt(DateTime d) => '${fmtLongDay(d)}  •  ${fmtClock(d)}';
-
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final isEditing = widget.shift != null;
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(isEditing ? 'Edit Shift' : 'Add Shift',
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          _DateTimeField(
-            label: 'Start',
-            value: _fmt(_start),
-            onTap: () async {
-              final picked = await _pickDateTime(_start);
-              if (picked != null) setState(() => _start = picked);
-            },
-          ),
-          const SizedBox(height: 14),
-          _DateTimeField(
-            label: 'End',
-            value: _end == null ? 'In progress (tap to set)' : _fmt(_end!),
-            onTap: () async {
-              final picked = await _pickDateTime(_end ?? _start);
-              if (picked != null) setState(() => _end = picked);
-            },
-            trailing: _end != null
-                ? IconButton(
-                    icon: const Icon(Icons.close, size: 18),
-                    tooltip: 'Mark in progress',
-                    onPressed: () => setState(() => _end = null),
-                  )
-                : null,
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _noteController,
-            maxLength: 120,
-            decoration: const InputDecoration(
-              labelText: 'Note (optional)',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
+    final end = _end;
+    final error = _error;
+    return SheetScaffold(
+      title: isEditing ? 'Edit shift' : 'Add a shift',
+      actionLabel: 'Save',
+      onAction: _save,
+      onCancel: () => Navigator.pop(context),
+      children: [
+        GroupCard(
+          padding: EdgeInsets.zero,
+          child: Column(
             children: [
-              if (isEditing)
-                TextButton.icon(
-                  onPressed: () =>
-                      Navigator.pop(context, ShiftEditResult.delete()),
-                  icon: const Icon(Icons.delete_outline,
-                      color: Color(0xFFDC2626)),
-                  label: const Text('Delete',
-                      style: TextStyle(color: Color(0xFFDC2626))),
-                ),
-              const Spacer(),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
+              _FieldRow(
+                label: 'Punched in',
+                value: _format(_start),
+                selected: _open == _Field.start,
+                onTap: () => _toggle(_Field.start),
               ),
-              const SizedBox(width: 8),
-              FilledButton(onPressed: _save, child: const Text('Save')),
+              if (_open == _Field.start)
+                _picker(_start, (d) => setState(() => _start = d)),
+              const RowDivider(),
+              _FieldRow(
+                label: 'Punched out',
+                value: end == null ? 'Still on the clock' : _format(end),
+                selected: _open == _Field.end,
+                onTap: () => _toggle(_Field.end),
+              ),
+              if (_open == _Field.end && end != null)
+                _picker(end, (d) => setState(() => _end = d)),
             ],
           ),
-        ],
-      ),
+        ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 8, 32, 0),
+            child: Text(
+              error,
+              style: TextStyle(color: colors.destructive, fontSize: 15),
+            ),
+          ),
+        const SizedBox(height: 16),
+        GroupCard(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: CupertinoTextField(
+            controller: _note,
+            placeholder: 'Note (optional)',
+            maxLength: ShiftEditSheet.maxNoteLength,
+            textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.sentences,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+            decoration: null,
+            style: TextStyle(color: colors.label, fontSize: 17),
+          ),
+        ),
+        if (isEditing && end != null)
+          CupertinoButton(
+            onPressed: _markInProgress,
+            child: const Text('Mark as still on the clock'),
+          ),
+        if (isEditing)
+          CupertinoButton(
+            onPressed: () =>
+                Navigator.pop(context, ShiftEditResult.delete()),
+            child: Text(
+              'Delete shift',
+              style: TextStyle(color: colors.destructive),
+            ),
+          ),
+      ],
     );
   }
 }
 
-class _DateTimeField extends StatelessWidget {
+class _FieldRow extends StatelessWidget {
+  static const double _minHeight = 52;
+
   final String label;
   final String value;
+  final bool selected;
   final VoidCallback onTap;
-  final Widget? trailing;
-  const _DateTimeField({
+
+  const _FieldRow({
     required this.label,
     required this.value,
+    required this.selected,
     required this.onTap,
-    this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
-          suffixIcon: trailing,
+    final colors = AppColors.of(context);
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _minHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(color: colors.label, fontSize: 17),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      color: selected ? colors.accent : colors.secondaryLabel,
+                      fontSize: 17,
+                      fontFeatures: tabularFigures,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        child: Text(value, style: const TextStyle(fontSize: 15)),
       ),
     );
   }

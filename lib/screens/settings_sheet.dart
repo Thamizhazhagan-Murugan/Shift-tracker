@@ -1,11 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../models/settings.dart';
+import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../widgets/app_nav_bar.dart';
+import '../widgets/group_card.dart';
+import '../widgets/sheet_scaffold.dart';
 
-/// Bottom sheet for editing the pay-period anchor and rounding.
+/// Bottom sheet for the pay-period start, the target hours and rounding.
 class SettingsSheet extends StatefulWidget {
   final Settings settings;
+
   const SettingsSheet({super.key, required this.settings});
 
   @override
@@ -13,105 +18,188 @@ class SettingsSheet extends StatefulWidget {
 }
 
 class _SettingsSheetState extends State<SettingsSheet> {
+  static const double _pickerHeight = 180;
+
   late DateTime _periodStart;
   late int _rounding;
-
-  static const _roundingOptions = {
-    1: 'No rounding',
-    5: '5 min',
-    6: '6 min (1/10 hr)',
-    15: '15 min',
-  };
+  late int _target;
+  bool _pickingDate = false;
 
   @override
   void initState() {
     super.initState();
-    _periodStart = widget.settings.periodStart;
+    final today = _today();
+    final saved = widget.settings.periodStart;
+    // The picker cannot open on a date after its latest allowed date.
+    _periodStart = saved.isAfter(today) ? today : saved;
     _rounding = widget.settings.roundingMinutes;
+    _target = widget.settings.targetHours;
   }
 
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _periodStart,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
-      helpText: 'Pay period start date',
+  DateTime _today() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  void _changeTarget(int delta) {
+    setState(() => _target = Settings.clampTarget(_target + delta));
+  }
+
+  void _save() {
+    Navigator.pop(
+      context,
+      Settings(
+        periodStart: _periodStart,
+        roundingMinutes: _rounding,
+        targetHours: _target,
+      ),
     );
-    if (picked != null) {
-      setState(() => _periodStart =
-          DateTime(picked.year, picked.month, picked.day));
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Settings',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          const Text('Pay period start date'),
-          const SizedBox(height: 6),
-          OutlinedButton.icon(
-            onPressed: _pickDate,
-            icon: const Icon(Icons.calendar_today, size: 18),
-            label: Text(
-                '${fmtLongDay(_periodStart)}, ${_periodStart.year}'),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Anchor for biweekly periods — pick the start of any real pay period.',
-            style: TextStyle(
-                color: Colors.white.withOpacity(0.5), fontSize: 12),
-          ),
-          const SizedBox(height: 20),
-          const Text('Round each shift to nearest'),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<int>(
-            value: _rounding,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              isDense: true,
-              contentPadding:
-                  EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            ),
-            items: _roundingOptions.entries
-                .map((e) =>
-                    DropdownMenuItem(value: e.key, child: Text(e.value)))
-                .toList(),
-            onChanged: (v) => setState(() => _rounding = v ?? 1),
-          ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+    final colors = AppColors.of(context);
+    final labelStyle = TextStyle(color: colors.label, fontSize: 17);
+    final hintStyle = TextStyle(color: colors.secondaryLabel, fontSize: 13);
+    return SheetScaffold(
+      title: 'Settings',
+      actionLabel: 'Done',
+      onAction: _save,
+      onCancel: () => Navigator.pop(context),
+      children: [
+        GroupCard(
+          padding: EdgeInsets.zero,
+          child: Column(
             children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: () => Navigator.pop(
-                  context,
-                  Settings(
-                      periodStart: _periodStart, roundingMinutes: _rounding),
+              Semantics(
+                button: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _pickingDate = !_pickingDate),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text('Pay period starts', style: labelStyle),
+                        ),
+                        Text(
+                          '${fmtLongDay(_periodStart)}, ${_periodStart.year}',
+                          style: TextStyle(
+                            color: _pickingDate
+                                ? colors.accent
+                                : colors.secondaryLabel,
+                            fontSize: 17,
+                            fontFeatures: tabularFigures,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                child: const Text('Save'),
+              ),
+              if (_pickingDate)
+                SizedBox(
+                  height: _pickerHeight,
+                  child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.date,
+                    initialDateTime: _periodStart,
+                    maximumDate: _today(),
+                    onDateTimeChanged: (d) => setState(() =>
+                        _periodStart = DateTime(d.year, d.month, d.day)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 8, 32, 20),
+          child: Text(
+            'Pick the first day of any real pay period. Periods repeat '
+            'every 14 days from that date.',
+            style: hintStyle,
+          ),
+        ),
+        GroupCard(
+          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('Target hours per period', style: labelStyle),
+              ),
+              IconAction(
+                icon: CupertinoIcons.minus_circle,
+                label: 'Lower the target by ${Settings.targetStep} hours',
+                onPressed: _target > Settings.minTargetHours
+                    ? () => _changeTarget(-Settings.targetStep)
+                    : null,
+              ),
+              SizedBox(
+                width: 44,
+                child: Text(
+                  '$_target',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: colors.label,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: tabularFigures,
+                  ),
+                ),
+              ),
+              IconAction(
+                icon: CupertinoIcons.plus_circle,
+                label: 'Raise the target by ${Settings.targetStep} hours',
+                onPressed: _target < Settings.maxTargetHours
+                    ? () => _changeTarget(Settings.targetStep)
+                    : null,
               ),
             ],
           ),
-        ],
-      ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 8, 32, 20),
+          child: Text(
+            'Sets the progress bar on the Track tab.',
+            style: hintStyle,
+          ),
+        ),
+        GroupCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Round each shift to the nearest', style: labelStyle),
+              const SizedBox(height: 12),
+              CupertinoSlidingSegmentedControl<int>(
+                groupValue: _rounding,
+                onValueChanged: (value) {
+                  if (value != null) setState(() => _rounding = value);
+                },
+                children: const {
+                  1: _RoundingLabel('Off'),
+                  5: _RoundingLabel('5 min'),
+                  6: _RoundingLabel('6 min'),
+                  15: _RoundingLabel('15 min'),
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RoundingLabel extends StatelessWidget {
+  final String text;
+
+  const _RoundingLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(text),
     );
   }
 }
