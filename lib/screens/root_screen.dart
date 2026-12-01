@@ -14,6 +14,7 @@ import '../utils/format.dart';
 import '../utils/punch.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_tab_bar.dart';
+import '../widgets/tab_transition.dart';
 import '../widgets/undo_toast.dart';
 import 'calendar_tab.dart';
 import 'settings_sheet.dart';
@@ -55,7 +56,6 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
   static const double _toolbarButtonInset = 12;
   static const int _trackTab = 0;
   static const int _calendarTab = 1;
-  static const int _trendsTab = 2;
   static const List<GlassTabItem> _tabItems = [
     GlassTabItem(
       icon: CupertinoIcons.clock,
@@ -290,22 +290,10 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
           data: media.copyWith(
             padding: media.padding.copyWith(bottom: reserved),
           ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              for (final index in const [_trackTab, _calendarTab, _trendsTab])
-                if (_openedTabs.contains(index))
-                  Offstage(
-                    key: ValueKey(index),
-                    offstage: index != _tab,
-                    child: TickerMode(
-                      enabled: index == _tab,
-                      child: Builder(
-                        builder: (context) => _buildTab(context, index),
-                      ),
-                    ),
-                  ),
-            ],
+          child: TabTransition(
+            index: _tab,
+            opened: _openedTabs,
+            builder: _buildTab,
           ),
         ),
         // Every glass control lives in this one layer, above the content it

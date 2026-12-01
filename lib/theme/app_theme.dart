@@ -7,6 +7,22 @@ const double minTouchTarget = 44;
 const double punchButtonHeight = 60;
 const double hairlineWidth = 0.5;
 
+/// Shared motion values, so every animation in the app feels related.
+/// Things that enter or leave use [easeOut]; things that move across the
+/// screen use [easeInOut]. Exits are shorter than entrances.
+class AppMotion {
+  static const Cubic easeOut = Cubic(0.23, 1, 0.32, 1);
+  static const Cubic easeInOut = Cubic(0.77, 0, 0.175, 1);
+
+  static const Duration quick = Duration(milliseconds: 160);
+  static const Duration standard = Duration(milliseconds: 240);
+  static const Duration exit = Duration(milliseconds: 140);
+  static const Duration move = Duration(milliseconds: 300);
+
+  /// How far content slides when it changes, in logical pixels.
+  static const double shift = 16;
+}
+
 /// Keeps digits the same width so running numbers do not jitter.
 const List<FontFeature> tabularFigures = [FontFeature.tabularFigures()];
 

@@ -2,10 +2,15 @@ import 'package:flutter/cupertino.dart';
 
 import '../theme/app_theme.dart';
 
-/// Large-title navigation bar that collapses as the page scrolls. Its
-/// translucent background lets content blur beneath it.
+/// Large-title navigation bar that collapses as the page scrolls. It is clear
+/// at the top of the page and gains a near-solid background once content
+/// scrolls under it.
+///
+/// It does not blur what is behind it. A blur here would make the phone copy
+/// the whole screen a second time on every frame, on top of the copy the
+/// Liquid Glass layer already makes, and that cost shows up as rough scrolling.
 class AppNavBar extends StatelessWidget {
-  static const double _backgroundOpacity = 0.88;
+  static const double _backgroundOpacity = 0.94;
 
   final String title;
   final Widget? trailing;
@@ -20,6 +25,7 @@ class AppNavBar extends StatelessWidget {
       largeTitle: Text(title),
       trailing: trailing,
       transitionBetweenRoutes: false,
+      enableBackgroundFilterBlur: false,
       border: null,
       backgroundColor: opaque
           ? colors.background

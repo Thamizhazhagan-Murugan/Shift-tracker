@@ -41,9 +41,18 @@ class GlassSurface extends StatelessWidget {
 
   /// Corner radius. Half the height gives a capsule or a circle.
   final double radius;
+
+  /// Draws a soft shadow under the glass. Each shadow costs extra work per
+  /// frame, so only the largest control uses one.
+  final bool shadow;
   final Widget child;
 
-  const GlassSurface({super.key, required this.radius, required this.child});
+  const GlassSurface({
+    super.key,
+    required this.radius,
+    required this.child,
+    this.shadow = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +69,7 @@ class GlassSurface extends StatelessWidget {
     }
     final glass = LiquidGlass(
       shape: LiquidRoundedSuperellipse(borderRadius: radius),
-      shadows: glassShadows,
+      shadows: shadow ? glassShadows : const [],
       child: GlassGlow(glowColor: _glow, child: child),
     );
     if (MediaQuery.disableAnimationsOf(context)) return glass;

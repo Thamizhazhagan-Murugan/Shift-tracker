@@ -22,6 +22,7 @@ class GlassTabBar extends StatelessWidget {
   static const double height = 64;
   static const double maxWidth = 340;
   static const double _inset = 4;
+  static const double _selectedFill = 0.1;
 
   final List<GlassTabItem> items;
   final int currentIndex;
@@ -36,23 +37,52 @@ class GlassTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // -1 is the first tab's slot and 1 the last.
+    final slot = items.length < 2
+        ? 0.0
+        : -1 + 2 * currentIndex / (items.length - 1);
     return GlassSurface(
       radius: height / 2,
+      shadow: true,
       child: SizedBox(
         height: height,
         child: Padding(
           padding: const EdgeInsets.all(_inset),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: _TabButton(
-                    item: items[i],
-                    selected: i == currentIndex,
-                    onTap: () => onTap(i),
+              // One pill slides to the selected tab, so the eye can follow
+              // where the selection went.
+              AnimatedAlign(
+                alignment: Alignment(slot, 0),
+                duration: reduceMotion ? Duration.zero : AppMotion.move,
+                curve: AppMotion.easeInOut,
+                child: FractionallySizedBox(
+                  widthFactor: 1 / items.length,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.label.withValues(alpha: _selectedFill),
+                      borderRadius: BorderRadius.circular(height / 2),
+                    ),
                   ),
                 ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    Expanded(
+                      child: _TabButton(
+                        item: items[i],
+                        selected: i == currentIndex,
+                        onTap: () => onTap(i),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -62,9 +92,6 @@ class GlassTabBar extends StatelessWidget {
 }
 
 class _TabButton extends StatelessWidget {
-  static const Duration _selectionChange = Duration(milliseconds: 200);
-  static const double _selectedFill = 0.1;
-
   final GlassTabItem item;
   final bool selected;
   final VoidCallback onTap;
@@ -81,35 +108,32 @@ class _TabButton extends StatelessWidget {
     final color = selected ? colors.accent : colors.label;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : _selectionChange;
+        : AppMotion.standard;
     return Semantics(
       button: true,
       selected: selected,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: AnimatedContainer(
+        // The color eases to its new value while the pill slides over.
+        child: TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: color),
           duration: duration,
-          curve: Curves.easeOut,
-          decoration: BoxDecoration(
-            // The selected tab sits on a soft pill inside the glass.
-            color: colors.label.withValues(alpha: selected ? _selectedFill : 0),
-            borderRadius: BorderRadius.circular(GlassTabBar.height / 2),
-          ),
-          child: Column(
+          curve: Curves.ease,
+          builder: (context, eased, _) => Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 selected ? item.activeIcon : item.icon,
                 size: 24,
-                color: color,
+                color: eased ?? color,
               ),
               const SizedBox(height: 2),
               Text(
                 item.label,
                 maxLines: 1,
                 style: TextStyle(
-                  color: color,
+                  color: eased ?? color,
                   fontSize: 11,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),

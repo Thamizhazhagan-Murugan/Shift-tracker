@@ -169,4 +169,38 @@ void main() {
 
     expect(repo.loadShifts().single.inProgress, isTrue);
   });
+
+  testWidgets('a tab keeps its state after switching away and back',
+      (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.text('Trends').last);
+    await _settle(tester);
+    await tester.tap(find.text('Month'));
+    await _settle(tester);
+    expect(find.text('This month'), findsOneWidget);
+
+    await tester.tap(find.text('Track').last);
+    await _settle(tester);
+    expect(find.text('This month'), findsNothing);
+    expect(find.text('Punch in'), findsOneWidget);
+
+    await tester.tap(find.text('Trends').last);
+    await _settle(tester);
+    expect(find.text('This month'), findsOneWidget);
+  });
+
+  testWidgets('the pay period arrows move to the previous period and back',
+      (tester) async {
+    await _pumpApp(tester);
+    expect(find.text('This pay period'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Previous pay period'));
+    await _settle(tester);
+    expect(find.text('Pay period'), findsOneWidget);
+    expect(find.text('This pay period'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('Next pay period'));
+    await _settle(tester);
+    expect(find.text('This pay period'), findsOneWidget);
+  });
 }

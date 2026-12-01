@@ -93,16 +93,20 @@ class _Bar extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.symmetric(horizontal: gap),
-              child: SizedBox(
+              // Bars grow or shrink to their new height when the data or
+              // the Day / Week / Month mode changes.
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : AppMotion.move,
+                curve: AppMotion.easeOut,
                 height: height,
                 width: double.infinity,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: selected ? colors.accent : colors.accentSoft,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(5),
-                      bottom: Radius.circular(2),
-                    ),
+                decoration: BoxDecoration(
+                  color: selected ? colors.accent : colors.accentSoft,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(5),
+                    bottom: Radius.circular(2),
                   ),
                 ),
               ),

@@ -99,6 +99,8 @@ lib/
     undo_toast.dart          Undo message
     glass.dart               Liquid Glass layer, surface and icon button
     glass_tab_bar.dart       Floating glass tab bar
+    tab_transition.dart      Animated switch between tabs
+    directional_switcher.dart  Slide-and-fade for periods and months
 test/
   time_utils_test.dart       Hours, pay-period and aggregation
   period_summary_test.dart   Target progress

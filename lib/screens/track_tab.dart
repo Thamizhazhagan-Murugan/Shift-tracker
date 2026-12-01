@@ -10,6 +10,7 @@ import '../utils/period_summary.dart';
 import '../utils/punch.dart';
 import '../utils/time_utils.dart';
 import '../widgets/app_nav_bar.dart';
+import '../widgets/directional_switcher.dart';
 import '../widgets/group_card.dart';
 import '../widgets/pressable.dart';
 import '../widgets/shift_list.dart';
@@ -100,6 +101,7 @@ class _TrackTabState extends State<TrackTab> {
                   period: period,
                   summary: summary,
                   isCurrent: widget.periodOffset == 0,
+                  position: widget.periodOffset,
                   onPrev: widget.onPrevPeriod,
                   onNext: widget.onNextPeriod,
                 ),
@@ -116,14 +118,17 @@ class _TrackTabState extends State<TrackTab> {
                 ),
               ),
               SliverToBoxAdapter(
-                child: ShiftList(
-                  shifts: inPeriod,
-                  rounding: settings.roundingMinutes,
-                  now: now,
-                  emptyText:
-                      'No shifts in this pay period. Punch in, or add one '
-                      'you missed.',
-                  onTap: widget.onEditShift,
+                child: DirectionalSwitcher(
+                  position: widget.periodOffset,
+                  child: ShiftList(
+                    shifts: inPeriod,
+                    rounding: settings.roundingMinutes,
+                    now: now,
+                    emptyText:
+                        'No shifts in this pay period. Punch in, or add one '
+                        'you missed.',
+                    onTap: widget.onEditShift,
+                  ),
                 ),
               ),
               SliverToBoxAdapter(child: SizedBox(height: buttonArea + 16)),
@@ -179,9 +184,37 @@ class _StatusHeader extends StatelessWidget {
       spoken = null;
     }
 
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-      child: Column(
+      // Crossfades when the punch state changes. The running clock keeps the
+      // same key from second to second, so its ticks never animate.
+      child: AnimatedSwitcher(
+        duration: reduceMotion ? Duration.zero : AppMotion.standard,
+        reverseDuration: reduceMotion ? Duration.zero : AppMotion.exit,
+        switchInCurve: AppMotion.easeOut,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topLeft,
+          children: [...previous, if (current != null) current],
+        ),
+        child: SizedBox(
+          key: ValueKey<bool>(clockedIn),
+          width: double.infinity,
+          child: _statusContent(colors, clockedIn, status, big, caption, spoken),
+        ),
+      ),
+    );
+  }
+
+  Widget _statusContent(
+    AppColors colors,
+    bool clockedIn,
+    String status,
+    String big,
+    String caption,
+    String? spoken,
+  ) {
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -242,7 +275,6 @@ class _StatusHeader extends StatelessWidget {
             ),
           ),
         ],
-      ),
     );
   }
 }
@@ -251,6 +283,9 @@ class _PeriodCard extends StatelessWidget {
   final PayPeriod period;
   final PeriodSummary summary;
   final bool isCurrent;
+
+  /// Which period this is, counted from the current one (0, -1, -2...).
+  final int position;
   final VoidCallback onPrev;
   final VoidCallback? onNext;
 
@@ -258,6 +293,7 @@ class _PeriodCard extends StatelessWidget {
     required this.period,
     required this.summary,
     required this.isCurrent,
+    required this.position,
     required this.onPrev,
     required this.onNext,
   });
@@ -279,26 +315,29 @@ class _PeriodCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isCurrent ? 'This pay period' : 'Pay period',
-                      style: TextStyle(
-                        color: colors.label,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
+                child: DirectionalSwitcher(
+                  position: position,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isCurrent ? 'This pay period' : 'Pay period',
+                        style: TextStyle(
+                          color: colors.label,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    Text(
-                      '${fmtShortDate(period.start)} to '
-                      '${fmtShortDate(period.lastDay)}',
-                      style: TextStyle(
-                        color: colors.secondaryLabel,
-                        fontSize: 15,
+                      Text(
+                        '${fmtShortDate(period.start)} to '
+                        '${fmtShortDate(period.lastDay)}',
+                        style: TextStyle(
+                          color: colors.secondaryLabel,
+                          fontSize: 15,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               IconAction(
@@ -314,45 +353,55 @@ class _PeriodCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            fmtHours(summary.total),
-            style: TextStyle(
-              color: colors.label,
-              fontSize: 44,
-              height: 1.1,
-              fontWeight: FontWeight.w600,
-              fontFeatures: tabularFigures,
-            ),
-          ),
-          Text(
-            _progressText,
-            style: TextStyle(
-              color: colors.secondaryLabel,
-              fontSize: 15,
-              fontFeatures: tabularFigures,
-            ),
-          ),
-          const SizedBox(height: 14),
-          _ProgressBar(summary: summary),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _WeekStat(
-                  swatch: colors.accent,
-                  label: 'Week 1, from ${fmtShortDate(period.start)}',
-                  hours: summary.week1,
+          // The numbers slide with the arrows: left for an earlier period,
+          // right for a later one.
+          DirectionalSwitcher(
+            position: position,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  fmtHours(summary.total),
+                  style: TextStyle(
+                    color: colors.label,
+                    fontSize: 44,
+                    height: 1.1,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: tabularFigures,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _WeekStat(
-                  swatch: colors.accentSoft,
-                  label: 'Week 2, from ${fmtShortDate(period.midpoint)}',
-                  hours: summary.week2,
+                Text(
+                  _progressText,
+                  style: TextStyle(
+                    color: colors.secondaryLabel,
+                    fontSize: 15,
+                    fontFeatures: tabularFigures,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 14),
+                _ProgressBar(summary: summary),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _WeekStat(
+                        swatch: colors.accent,
+                        label: 'Week 1, from ${fmtShortDate(period.start)}',
+                        hours: summary.week1,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _WeekStat(
+                        swatch: colors.accentSoft,
+                        label: 'Week 2, from ${fmtShortDate(period.midpoint)}',
+                        hours: summary.week2,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -462,8 +511,6 @@ class _WeekStat extends StatelessWidget {
 }
 
 class _PunchButton extends StatelessWidget {
-  static const Duration _colorChange = Duration(milliseconds: 200);
-
   final bool clockedIn;
   final VoidCallback onPressed;
 
@@ -472,7 +519,7 @@ class _PunchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration =
-        MediaQuery.disableAnimationsOf(context) ? Duration.zero : _colorChange;
+        MediaQuery.disableAnimationsOf(context) ? Duration.zero : AppMotion.standard;
     return Pressable(
       onPressed: onPressed,
       child: AnimatedContainer(
@@ -491,12 +538,17 @@ class _PunchButton extends StatelessWidget {
             ),
           ],
         ),
-        child: Text(
-          clockedIn ? 'Punch out' : 'Punch in',
-          style: const TextStyle(
-            color: AppColors.onPunch,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
+        child: AnimatedSwitcher(
+          duration: duration,
+          switchInCurve: AppMotion.easeOut,
+          child: Text(
+            clockedIn ? 'Punch out' : 'Punch in',
+            key: ValueKey<bool>(clockedIn),
+            style: const TextStyle(
+              color: AppColors.onPunch,
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

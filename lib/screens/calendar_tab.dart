@@ -6,6 +6,7 @@ import '../utils/calendar_grid.dart';
 import '../utils/format.dart';
 import '../utils/time_utils.dart';
 import '../widgets/app_nav_bar.dart';
+import '../widgets/directional_switcher.dart';
 import '../widgets/group_card.dart';
 import '../widgets/month_grid.dart';
 import '../widgets/shift_list.dart';
@@ -112,12 +113,16 @@ class _CalendarTabState extends State<CalendarTab> {
                       ],
                     ),
                   ),
-                  MonthGrid(
-                    month: _month,
-                    hoursByDay: byDay,
-                    selectedDay: _selectedDay,
-                    today: now,
-                    onSelect: (day) => setState(() => _selectedDay = day),
+                  DirectionalSwitcher(
+                    position: _month.year * DateTime.monthsPerYear +
+                        _month.month,
+                    child: MonthGrid(
+                      month: _month,
+                      hoursByDay: byDay,
+                      selectedDay: _selectedDay,
+                      today: now,
+                      onSelect: (day) => setState(() => _selectedDay = day),
+                    ),
                   ),
                 ],
               ),
