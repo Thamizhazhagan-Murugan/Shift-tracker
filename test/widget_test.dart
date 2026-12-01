@@ -109,6 +109,15 @@ void main() {
     await _settle(tester);
     expect(find.byType(HoursBarChart), findsOneWidget);
     expect(find.text('Total shown'), findsOneWidget);
+
+    // Every mode lays out without errors, including Day, which hides
+    // alternate labels.
+    await tester.tap(find.text('Week'));
+    await _settle(tester);
+    expect(find.text('This week'), findsOneWidget);
+    await tester.tap(find.text('Month'));
+    await _settle(tester);
+    expect(find.text('This month'), findsOneWidget);
   });
 
   testWidgets('settings can raise the target hours', (tester) async {

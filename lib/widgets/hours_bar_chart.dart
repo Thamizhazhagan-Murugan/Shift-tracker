@@ -110,18 +110,23 @@ class _Bar extends StatelessWidget {
             const SizedBox(height: HoursBarChart._labelGap),
             SizedBox(
               height: HoursBarChart._labelHeight,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  showLabel ? bucket.label : '',
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: selected ? colors.label : colors.secondaryLabel,
-                    fontSize: 12,
-                    fontFeatures: tabularFigures,
-                  ),
-                ),
-              ),
+              // An empty label must not reach FittedBox, which cannot scale
+              // a zero-width child.
+              child: showLabel
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        bucket.label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color:
+                              selected ? colors.label : colors.secondaryLabel,
+                          fontSize: 12,
+                          fontFeatures: tabularFigures,
+                        ),
+                      ),
+                    )
+                  : null,
             ),
           ],
         ),
