@@ -14,10 +14,17 @@ class AppMotion {
   static const Cubic easeOut = Cubic(0.23, 1, 0.32, 1);
   static const Cubic easeInOut = Cubic(0.77, 0, 0.175, 1);
 
+  /// The curve of an iOS sheet or pushed screen: quick start, long settle.
+  static const Cubic easeDrawer = Cubic(0.32, 0.72, 0, 1);
+
   static const Duration quick = Duration(milliseconds: 160);
   static const Duration standard = Duration(milliseconds: 240);
   static const Duration exit = Duration(milliseconds: 140);
   static const Duration move = Duration(milliseconds: 300);
+  static const Duration slide = Duration(milliseconds: 380);
+
+  /// Length of the whole launch animation; its parts overlap inside it.
+  static const Duration launch = Duration(milliseconds: 900);
 
   /// How far content slides when it changes, in logical pixels.
   static const double shift = 16;

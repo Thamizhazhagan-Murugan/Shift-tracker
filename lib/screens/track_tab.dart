@@ -11,6 +11,7 @@ import '../utils/punch.dart';
 import '../utils/time_utils.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/directional_switcher.dart';
+import '../widgets/entrance.dart';
 import '../widgets/group_card.dart';
 import '../widgets/pressable.dart';
 import '../widgets/shift_list.dart';
@@ -21,6 +22,10 @@ class TrackTab extends StatefulWidget {
   final List<Shift> shifts;
   final Settings settings;
   final int periodOffset;
+
+  /// The app's launch animation. Each part of this tab enters on its own
+  /// slice of it: the clock first, then the card, the list and the button.
+  final Animation<double> launch;
   final VoidCallback onPunch;
   final void Function(Shift) onEditShift;
   final VoidCallback onAddShift;
@@ -32,6 +37,7 @@ class TrackTab extends StatefulWidget {
     required this.shifts,
     required this.settings,
     required this.periodOffset,
+    required this.launch,
     required this.onPunch,
     required this.onEditShift,
     required this.onAddShift,
@@ -46,6 +52,15 @@ class TrackTab extends StatefulWidget {
 class _TrackTabState extends State<TrackTab> {
   static const Duration _tick = Duration(seconds: 1);
   static const double _buttonGap = 12;
+
+  // Launch timeline. Gaps shrink and distances get shorter down the screen.
+  static const Duration _statusLength = Duration(milliseconds: 520);
+  static const Duration _cardStart = Duration(milliseconds: 80);
+  static const Duration _cardLength = Duration(milliseconds: 480);
+  static const Duration _listStart = Duration(milliseconds: 140);
+  static const Duration _listLength = Duration(milliseconds: 460);
+  static const Duration _buttonStart = Duration(milliseconds: 200);
+  static const Duration _buttonLength = Duration(milliseconds: 520);
 
   Timer? _ticker;
 
@@ -90,35 +105,59 @@ class _TrackTabState extends State<TrackTab> {
               // The settings button floats above this bar on the glass layer.
               const AppNavBar(title: 'Shift Tracker'),
               SliverToBoxAdapter(
-                child: _StatusHeader(
-                  active: active,
-                  now: now,
-                  todayHours: todayHours,
+                child: Entrance(
+                  animation: widget.launch,
+                  start: Duration.zero,
+                  length: _statusLength,
+                  rise: 14,
+                  child: _StatusHeader(
+                    active: active,
+                    now: now,
+                    todayHours: todayHours,
+                  ),
                 ),
               ),
               SliverToBoxAdapter(
-                child: _PeriodCard(
+                child: Entrance(
+                  animation: widget.launch,
+                  start: _cardStart,
+                  length: _cardLength,
+                  rise: 10,
+                  child: _PeriodCard(
+                  launch: widget.launch,
                   period: period,
                   summary: summary,
                   isCurrent: widget.periodOffset == 0,
                   position: widget.periodOffset,
                   onPrev: widget.onPrevPeriod,
                   onNext: widget.onNextPeriod,
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: SectionHeader(
-                  title: 'Shifts',
-                  trailing: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    minimumSize: const Size.square(minTouchTarget),
-                    onPressed: widget.onAddShift,
-                    child: const Text('Add shift'),
                   ),
                 ),
               ),
               SliverToBoxAdapter(
-                child: DirectionalSwitcher(
+                child: Entrance(
+                  animation: widget.launch,
+                  start: _listStart,
+                  length: _listLength,
+                  rise: 8,
+                  child: SectionHeader(
+                    title: 'Shifts',
+                    trailing: CupertinoButton(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size.square(minTouchTarget),
+                      onPressed: widget.onAddShift,
+                      child: const Text('Add shift'),
+                    ),
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Entrance(
+                  animation: widget.launch,
+                  start: _listStart,
+                  length: _listLength,
+                  rise: 8,
+                  child: DirectionalSwitcher(
                   position: widget.periodOffset,
                   child: ShiftList(
                     shifts: inPeriod,
@@ -129,6 +168,7 @@ class _TrackTabState extends State<TrackTab> {
                         'you missed.',
                     onTap: widget.onEditShift,
                   ),
+                  ),
                 ),
               ),
               SliverToBoxAdapter(child: SizedBox(height: buttonArea + 16)),
@@ -138,9 +178,16 @@ class _TrackTabState extends State<TrackTab> {
             left: pagePadding,
             right: pagePadding,
             bottom: bottomInset + _buttonGap,
-            child: _PunchButton(
-              clockedIn: active != null,
-              onPressed: widget.onPunch,
+            child: Entrance(
+              animation: widget.launch,
+              start: _buttonStart,
+              length: _buttonLength,
+              rise: 24,
+              scaleFrom: 0.96,
+              child: _PunchButton(
+                clockedIn: active != null,
+                onPressed: widget.onPunch,
+              ),
             ),
           ),
         ],
@@ -280,6 +327,7 @@ class _StatusHeader extends StatelessWidget {
 }
 
 class _PeriodCard extends StatelessWidget {
+  final Animation<double> launch;
   final PayPeriod period;
   final PeriodSummary summary;
   final bool isCurrent;
@@ -290,6 +338,7 @@ class _PeriodCard extends StatelessWidget {
   final VoidCallback? onNext;
 
   const _PeriodCard({
+    required this.launch,
     required this.period,
     required this.summary,
     required this.isCurrent,
@@ -379,7 +428,7 @@ class _PeriodCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                _ProgressBar(summary: summary),
+                _ProgressBar(summary: summary, launch: launch),
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -413,9 +462,14 @@ class _ProgressBar extends StatelessWidget {
   static const double _height = 10;
   static const int _steps = 1000;
 
-  final PeriodSummary summary;
+  // The bar fills once at launch, after the card has arrived.
+  static const Duration _fillStart = Duration(milliseconds: 260);
+  static const Duration _fillLength = Duration(milliseconds: 620);
 
-  const _ProgressBar({required this.summary});
+  final PeriodSummary summary;
+  final Animation<double> launch;
+
+  const _ProgressBar({required this.summary, required this.launch});
 
   @override
   Widget build(BuildContext context) {
@@ -432,7 +486,14 @@ class _ProgressBar extends StatelessWidget {
           height: _height,
           child: ColoredBox(
             color: colors.fill,
-            child: Row(
+            child: AnimatedBuilder(
+              animation: launch,
+              builder: (context, fill) => Transform.scale(
+                scaleX: Entrance.progress(launch, _fillStart, _fillLength),
+                alignment: Alignment.centerLeft,
+                child: fill,
+              ),
+              child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (week1 > 0)
@@ -447,6 +508,7 @@ class _ProgressBar extends StatelessWidget {
                   ),
                 if (rest > 0) Spacer(flex: rest),
               ],
+              ),
             ),
           ),
         ),

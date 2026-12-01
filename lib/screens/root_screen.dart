@@ -12,6 +12,7 @@ import '../services/widget_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../utils/punch.dart';
+import '../widgets/entrance.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_tab_bar.dart';
 import '../widgets/tab_transition.dart';
@@ -41,7 +42,8 @@ class RootScreen extends StatefulWidget {
   State<RootScreen> createState() => _RootScreenState();
 }
 
-class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
+class _RootScreenState extends State<RootScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const Duration _toastDuration = Duration(seconds: 5);
 
   /// Screen-reader users need longer to reach the Undo button.
@@ -74,6 +76,18 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
     ),
   ];
 
+  // Launch timeline for the glass controls. The Track tab has its own parts.
+  static const Duration _barStart = Duration(milliseconds: 140);
+  static const Duration _barLength = Duration(milliseconds: 560);
+  static const double _barRise = 40;
+  static const Duration _gearStart = Duration(milliseconds: 120);
+  static const Duration _gearLength = Duration(milliseconds: 400);
+
+  /// Plays once when the app opens.
+  late final AnimationController _launch =
+      AnimationController(vsync: this, duration: AppMotion.launch);
+  bool _launchStarted = false;
+
   int _tab = _trackTab;
 
   /// Tabs are built the first time they are opened, then kept alive.
@@ -95,10 +109,50 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_launchStarted) return;
+    _launchStarted = true;
+    // With Reduce Motion on, the screen simply appears.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _launch.value = 1;
+    } else {
+      _launch.forward();
+    }
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _toastTimer?.cancel();
+    _launch.dispose();
     super.dispose();
+  }
+
+  /// Brings a glass control in during launch. The glass dissolves in through
+  /// [LiquidGlassVisibility], since an opacity widget cannot fade glass.
+  Widget _glassEntrance({
+    required Duration start,
+    required Duration length,
+    required Widget child,
+    double rise = 0,
+  }) {
+    return AnimatedBuilder(
+      animation: _launch,
+      builder: (context, inner) => LiquidGlassVisibility(
+        visibility: Entrance.progress(_launch, start, length),
+        child: inner!,
+      ),
+      child: Entrance(
+        animation: _launch,
+        start: start,
+        length: length,
+        rise: rise,
+        fade: false,
+        curve: AppMotion.easeDrawer,
+        child: child,
+      ),
+    );
   }
 
   void _selectTab(int index) {
@@ -225,6 +279,7 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
           shifts: _shifts,
           settings: _settings,
           periodOffset: _periodOffset,
+          launch: _launch,
           onPunch: _togglePunch,
           onEditShift: _editShift,
           onAddShift: () => _editShift(null),
@@ -293,6 +348,7 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
           child: TabTransition(
             index: _tab,
             opened: _openedTabs,
+            style: _settings.tabMotion,
             builder: _buildTab,
           ),
         ),
@@ -306,10 +362,14 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
                 Positioned(
                   top: media.padding.top,
                   right: _toolbarButtonInset,
-                  child: GlassIconButton(
-                    icon: CupertinoIcons.gear,
-                    label: 'Settings',
-                    onPressed: _openSettings,
+                  child: _glassEntrance(
+                    start: _gearStart,
+                    length: _gearLength,
+                    child: GlassIconButton(
+                      icon: CupertinoIcons.gear,
+                      label: 'Settings',
+                      onPressed: _openSettings,
+                    ),
                   ),
                 ),
               Positioned(
@@ -341,10 +401,15 @@ class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
                   child: ConstrainedBox(
                     constraints:
                         const BoxConstraints(maxWidth: GlassTabBar.maxWidth),
-                    child: GlassTabBar(
-                      items: _tabItems,
-                      currentIndex: _tab,
-                      onTap: _selectTab,
+                    child: _glassEntrance(
+                      start: _barStart,
+                      length: _barLength,
+                      rise: _barRise,
+                      child: GlassTabBar(
+                        items: _tabItems,
+                        currentIndex: _tab,
+                        onTap: _selectTab,
+                      ),
                     ),
                   ),
                 ),

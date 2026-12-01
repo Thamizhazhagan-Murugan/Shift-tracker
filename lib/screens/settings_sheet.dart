@@ -23,6 +23,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
   late DateTime _periodStart;
   late int _rounding;
   late int _target;
+  late TabMotion _tabMotion;
   bool _pickingDate = false;
 
   /// False until the user picks a date, so Done never rewrites the saved one.
@@ -37,6 +38,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
     _periodStart = saved.isAfter(today) ? today : saved;
     _rounding = widget.settings.roundingMinutes;
     _target = widget.settings.targetHours;
+    _tabMotion = widget.settings.tabMotion;
   }
 
   DateTime _today() {
@@ -56,6 +58,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
             _dateChanged ? _periodStart : widget.settings.periodStart,
         roundingMinutes: _rounding,
         targetHours: _target,
+        tabMotion: _tabMotion,
       ),
     );
   }
@@ -191,11 +194,40 @@ class _SettingsSheetState extends State<SettingsSheet> {
             ],
           ),
         ),
+        const SizedBox(height: 20),
+        GroupCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Tab transition', style: labelStyle),
+              const SizedBox(height: 12),
+              CupertinoSlidingSegmentedControl<TabMotion>(
+                groupValue: _tabMotion,
+                onValueChanged: (TabMotion? value) {
+                  if (value != null) setState(() => _tabMotion = value);
+                },
+                children: {
+                  for (final motion in TabMotion.values)
+                    motion: _RoundingLabel(motion.label),
+                },
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 8, 32, 0),
+          child: Text(
+            'How the screen moves when you switch between Track, Calendar '
+            'and Trends.',
+            style: hintStyle,
+          ),
+        ),
       ],
     );
   }
 }
 
+/// Text for one segment of a segmented control.
 class _RoundingLabel extends StatelessWidget {
   final String text;
 

@@ -81,4 +81,30 @@ void main() {
       expect(changed.roundingMinutes, settings.roundingMinutes);
     });
   });
+
+  group('TabMotion', () {
+    test('is saved and restored with the settings', () {
+      final settings = Settings(
+        periodStart: DateTime(2026, 11, 22),
+        tabMotion: TabMotion.zoom,
+      );
+
+      final restored = Settings.fromJson(settings.toJson());
+
+      expect(restored.tabMotion, TabMotion.zoom);
+    });
+
+    test('defaults to slide for settings saved before it existed', () {
+      final restored = Settings.fromJson({
+        'periodStart': DateTime(2026, 11, 22).toIso8601String(),
+      });
+
+      expect(restored.tabMotion, TabMotion.slide);
+    });
+
+    test('falls back to slide for an unknown saved value', () {
+      expect(TabMotion.fromName('spin'), TabMotion.slide);
+      expect(TabMotion.fromName('fade'), TabMotion.fade);
+    });
+  });
 }

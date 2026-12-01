@@ -1,25 +1,45 @@
 import 'package:flutter/cupertino.dart';
 
+import '../models/settings.dart';
 import '../theme/app_theme.dart';
 
 enum _Role { incoming, outgoing, hidden }
 
+/// How one tab is drawn at one moment of a transition.
+class _Pose {
+  final double opacity;
+
+  /// Sideways offset as a fraction of the tab's width.
+  final double dx;
+  final double scale;
+
+  const _Pose({this.opacity = 1, this.dx = 0, this.scale = 1});
+
+  static const _Pose rest = _Pose();
+}
+
 /// Shows one tab at a time and keeps the others alive off screen. Switching
-/// crossfades with a short slide toward the tab that was picked; the old tab
-/// leaves faster than the new one arrives.
+/// animates in the [style] the user picked in Settings:
 ///
-/// With Reduce Motion on, tabs crossfade without sliding.
+/// - slide: the new tab pushes in from the side that was tapped while the old
+///   one slides away and dims
+/// - zoom: the new tab grows into place while the old one fades back
+/// - fade: a quick crossfade with a very short slide
+///
+/// With Reduce Motion on, every style becomes a plain crossfade.
 class TabTransition extends StatefulWidget {
   final int index;
 
   /// Tabs that have been opened at least once. Others are not built yet.
   final Set<int> opened;
+  final TabMotion style;
   final Widget Function(BuildContext context, int index) builder;
 
   const TabTransition({
     super.key,
     required this.index,
     required this.opened,
+    required this.style,
     required this.builder,
   });
 
@@ -45,13 +65,21 @@ class _TabTransitionState extends State<TabTransition>
     }
   }
 
+  Duration get _duration => switch (widget.style) {
+        TabMotion.slide => AppMotion.slide,
+        TabMotion.zoom => AppMotion.move,
+        TabMotion.fade => AppMotion.standard,
+      };
+
   @override
   void didUpdateWidget(TabTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.index != widget.index) {
       _previous = oldWidget.index;
       _direction = widget.index > oldWidget.index ? 1 : -1;
-      _controller.forward(from: 0);
+      _controller
+        ..duration = _duration
+        ..forward(from: 0);
     }
   }
 
@@ -69,9 +97,12 @@ class _TabTransitionState extends State<TabTransition>
 
   @override
   Widget build(BuildContext context) {
-    final shift =
-        MediaQuery.disableAnimationsOf(context) ? 0.0 : AppMotion.shift;
-    final tabs = widget.opened.toList()..sort();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // The arriving tab is last, so it is drawn above the one that is leaving.
+    final tabs = widget.opened.toList()
+      ..sort()
+      ..remove(widget.index)
+      ..add(widget.index);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -79,8 +110,10 @@ class _TabTransitionState extends State<TabTransition>
           _TabLayer(
             key: ValueKey<int>(tab),
             role: _roleOf(tab),
+            style: widget.style,
+            plainFade: reduceMotion,
             animation: _controller,
-            travel: _direction * shift,
+            direction: _direction,
             child: Builder(builder: (context) => widget.builder(context, tab)),
           ),
       ],
@@ -91,21 +124,61 @@ class _TabTransitionState extends State<TabTransition>
 /// One tab's content. The widget structure is the same in every role, so a
 /// tab keeps its state when it is hidden and shown again.
 class _TabLayer extends StatelessWidget {
-  /// The old tab is gone by this point of the transition.
-  static const Curve _exit = Interval(0, 0.55, curve: AppMotion.easeOut);
+  /// The leaving tab is gone by this point of a zoom or fade.
+  static const Curve _quickExit = Interval(0, 0.55, curve: AppMotion.easeOut);
+
+  /// How far the leaving tab drifts in a slide, as a share of its width.
+  static const double _slideExit = 0.28;
+
+  /// Slide distance of the fade style, as a share of the width (about 16 px).
+  static const double _fadeShift = 0.045;
+  static const double _zoomFrom = 0.95;
+  static const double _zoomTo = 1.03;
 
   final _Role role;
+  final TabMotion style;
+  final bool plainFade;
   final Animation<double> animation;
-  final double travel;
+  final int direction;
   final Widget child;
 
   const _TabLayer({
     super.key,
     required this.role,
+    required this.style,
+    required this.plainFade,
     required this.animation,
-    required this.travel,
+    required this.direction,
     required this.child,
   });
+
+  _Pose _incoming(double value) {
+    final t = AppMotion.easeOut.transform(value);
+    if (plainFade) return _Pose(opacity: t);
+    switch (style) {
+      case TabMotion.slide:
+        final s = AppMotion.easeDrawer.transform(value);
+        return _Pose(dx: direction * (1 - s));
+      case TabMotion.zoom:
+        return _Pose(opacity: t, scale: _zoomFrom + (1 - _zoomFrom) * t);
+      case TabMotion.fade:
+        return _Pose(opacity: t, dx: direction * _fadeShift * (1 - t));
+    }
+  }
+
+  _Pose _outgoing(double value) {
+    final t = _quickExit.transform(value);
+    if (plainFade) return _Pose(opacity: 1 - t);
+    switch (style) {
+      case TabMotion.slide:
+        final s = AppMotion.easeDrawer.transform(value);
+        return _Pose(opacity: 1 - s, dx: -direction * _slideExit * s);
+      case TabMotion.zoom:
+        return _Pose(opacity: 1 - t, scale: 1 + (_zoomTo - 1) * t);
+      case TabMotion.fade:
+        return _Pose(opacity: 1 - t, dx: -direction * _fadeShift * t);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,26 +192,16 @@ class _TabLayer extends StatelessWidget {
             animation: animation,
             child: child,
             builder: (context, inner) {
-              final double opacity;
-              final double dx;
-              switch (role) {
-                case _Role.incoming:
-                  final t = AppMotion.easeOut.transform(animation.value);
-                  opacity = t;
-                  dx = travel * (1 - t);
-                case _Role.outgoing:
-                  final t = _exit.transform(animation.value);
-                  opacity = 1 - t;
-                  dx = -travel * t;
-                case _Role.hidden:
-                  opacity = 1;
-                  dx = 0;
-              }
+              final pose = switch (role) {
+                _Role.incoming => _incoming(animation.value),
+                _Role.outgoing => _outgoing(animation.value),
+                _Role.hidden => _Pose.rest,
+              };
               return Opacity(
-                opacity: opacity,
-                child: Transform.translate(
-                  offset: Offset(dx, 0),
-                  child: inner,
+                opacity: pose.opacity.clamp(0.0, 1.0).toDouble(),
+                child: FractionalTranslation(
+                  translation: Offset(pose.dx, 0),
+                  child: Transform.scale(scale: pose.scale, child: inner),
                 ),
               );
             },

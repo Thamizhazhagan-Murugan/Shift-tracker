@@ -38,6 +38,7 @@ Three tabs along the bottom:
 - **Choose when your biweekly period starts** (pay-period anchor date).
 - **Target hours per pay period** (default 80).
 - **Optional time rounding** (5 / 6 / 15 min).
+- **Tab transition**: Slide, Zoom or Fade.
 
 ## Design
 
@@ -99,7 +100,8 @@ lib/
     undo_toast.dart          Undo message
     glass.dart               Liquid Glass layer, surface and icon button
     glass_tab_bar.dart       Floating glass tab bar
-    tab_transition.dart      Animated switch between tabs
+    tab_transition.dart      Animated switch between tabs (slide, zoom or fade)
+    entrance.dart            One part of the launch animation
     directional_switcher.dart  Slide-and-fade for periods and months
 test/
   time_utils_test.dart       Hours, pay-period and aggregation
